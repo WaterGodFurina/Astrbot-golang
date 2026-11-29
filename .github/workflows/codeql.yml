@@ -45,8 +45,8 @@ jobs:
         include:
         - language: actions
           build-mode: none
-        - language: go
-          build-mode: autobuild
+        # Go 的 CodeQL 已移到 test.yml 的 codeql job（Windows / Linux gnu /
+        # Linux musl / macOS 四端矩阵）；这里只保留 actions / JS-TS，避免重复。
         - language: javascript-typescript
           build-mode: none
         # CodeQL supports the following values keywords for 'language': 'actions', 'c-cpp', 'csharp', 'go', 'java-kotlin', 'javascript-typescript', 'python', 'ruby', 'rust', 'swift'

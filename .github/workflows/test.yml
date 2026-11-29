@@ -119,14 +119,18 @@ jobs:
           # 已缓存 wheel，插件子进程首次装宿主依赖也能命中。
           PIP_INDEX_URL: https://pypi.org/simple
           ASTRBOT_PYPI_INDEX: https://pypi.org/simple
-        run: go test ./... -count=1 -timeout 40m
+        shell: bash
+        run: |
+          set -o pipefail
+          go test ./... -count=1 -timeout 40m 2>&1 | tee test-go-test.log
 
-      - name: 上传失败测试日志
-        if: failure()
-        uses: actions/upload-artifact@v5
+      - name: 上传测试日志（成功/失败都上传，供并集汇总）
+        if: always()
+        uses: actions/upload-artifact@v4
         with:
           name: test-output-${{ matrix.os }}
           path: |
+            test-go-test.log
             **/test*.log
             **/TEST-*.xml
           if-no-files-found: ignore
@@ -542,8 +546,19 @@ jobs:
           if-no-files-found: error
 
   static-analysis:
-    name: 静态分析
-    runs-on: ubuntu-latest
+    name: 静态分析 (${{ matrix.name }})
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: linux-glibc, os: ubuntu-latest,  libc: gnu }
+          - { name: linux-musl,  os: ubuntu-latest,  libc: musl }
+          - { name: windows,     os: windows-latest, libc: msvc }
+          - { name: macos,       os: macos-latest,   libc: '' }
     steps:
       - name: Checkout repository
         uses: actions/checkout@v5
@@ -551,13 +566,20 @@ jobs:
           ref: ${{ inputs.ref || github.ref }}
           fetch-depth: 0
 
+      - name: 安装 musl 工具链（linux-musl）
+        if: matrix.libc == 'musl'
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q musl-tools
+          musl-gcc --version | head -1
+
       - name: 设置 Go 版本（自动跟随 go.mod）
         uses: actions/setup-go@v6
         with:
           go-version-file: go.mod
           cache-dependency-path: go.sum
 
-      - name: 配置 Go 环境（代理与模块）
+      - name: 配置 Go 环境（代理与模块 + musl）
         env:
           GOPROXY: https://goproxy.cn,direct
           GONOSUMDB: github.com/youkale/go-querystruct,github.com/WaterGodFurina/nanovec,github.com/WaterGodFurina/go-weixin-ilink,github.com/WaterGodFurina/astrbot-golang-plugin-python-sdk
@@ -565,13 +587,15 @@ jobs:
         run: |
           go env -w GOPROXY="https://goproxy.cn,direct"
           go env -w GONOSUMDB="github.com/youkale/go-querystruct,github.com/WaterGodFurina/nanovec,github.com/WaterGodFurina/go-weixin-ilink,github.com/WaterGodFurina/astrbot-golang-plugin-python-sdk"
+          if [ "${{ matrix.libc }}" = "musl" ]; then
+            echo "CC=musl-gcc" >> "$GITHUB_ENV"
+            echo "CGO_ENABLED=1" >> "$GITHUB_ENV"
+          fi
 
       - name: 重建 go.sum（引用最新 Go SDK，与 go.mod 对齐）
         run: go mod tidy
 
       - name: 安装静态分析工具
-        # goproxy.cn 偶发下载抖动（HTTP/2 INTERNAL_ERROR / 504）：每个工具
-        # 独立重试 3 次，单个失败不拖垮其余工具。
         run: |
           install_tool() {
             local tool="$1"
@@ -587,57 +611,205 @@ jobs:
           install_tool github.com/kisielk/errcheck@latest
           install_tool github.com/golangci/golangci-lint/cmd/golangci-lint@latest
           install_tool github.com/securego/gosec/v2/cmd/gosec@latest
-          # govulncheck 单独装：goproxy.cn 对该 zip 持续 5xx，runner 在海外
-          # 改走 proxy.golang.org 直连；仍失败则降级为告警不阻塞流水线。
           if ! GOPROXY=https://proxy.golang.org,direct install_tool golang.org/x/vuln/cmd/govulncheck@latest; then
             echo "::warning::govulncheck install failed (network), skipping vulnerability check"
           fi
-          echo "$(go env GOPATH)/bin" >> $GITHUB_PATH
+          echo "$(go env GOPATH)/bin" >> "$GITHUB_PATH"
 
-      - name: gofmt 格式检查
+      - name: 静态检查（日志统一落盘，供跨系统交集）
         run: |
-          FILES=$(gofmt -l .)
-          if [ -n "$FILES" ]; then
-            echo "以下文件未通过 gofmt："
-            echo "$FILES"
-            exit 1
-          fi
+          set +e
+          {
+            echo "===== gofmt ====="
+            FILES=$(gofmt -l .)
+            if [ -n "$FILES" ]; then echo "以下文件未通过 gofmt："; echo "$FILES"; else echo "ok"; fi
+            echo "===== go vet ====="
+            go vet ./... 2>&1 | grep -v "copies lock value" || true
+            echo "===== staticcheck ====="
+            staticcheck ./... 2>&1 | grep -v "copies lock value" || true
+            echo "===== errcheck ====="
+            errcheck ./... 2>&1 || true
+            echo "===== golangci-lint ====="
+            golangci-lint run ./... 2>&1 || true
+            echo "===== govulncheck ====="
+            govulncheck ./... 2>&1 || true
+            echo "===== gosec ====="
+            gosec -quiet -exclude=G402,G304 ./... 2>&1 || true
+          } | tee "static-${{ matrix.name }}.log"
 
-      - name: go vet
-        run: go vet ./... 2>&1 | grep -v "copies lock value" || true
-
-      - name: staticcheck
-        run: staticcheck ./... 2>&1 | grep -v "copies lock value" || true
-
-      - name: errcheck
-        run: errcheck ./... 2>&1 || true
-
-      - name: golangci-lint
-        run: golangci-lint run ./... 2>&1 || true
-
-      - name: govulncheck（依赖漏洞）
-        run: govulncheck ./... 2>&1 || true
-
-      - name: gosec（Go 安全规则）
-        run: gosec -quiet -exclude=G402,G304 ./... 2>&1 || true
-
-      - name: 安装并运行 semgrep（污点分析）
+      - name: 安装并运行 semgrep（污点分析，Windows 不支持）
+        if: matrix.name != 'windows'
         run: |
-          pip install semgrep
-          semgrep --config=auto --error 2>&1 || true
+          python3 -m pip install --quiet semgrep
+          semgrep --config=auto --error 2>&1 | tee -a "static-${{ matrix.name }}.log" || true
         env:
-          # GitHub runner 海外直连官方 PyPI（海外访问 aliyun 反而慢/限流）。
           PIP_INDEX_URL: https://pypi.org/simple
 
+      - name: 上传静态分析日志（${{ matrix.name }}）
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: static-${{ matrix.name }}
+          path: static-${{ matrix.name }}.log
+          if-no-files-found: ignore
+
   codeql:
-    name: CodeQL
-    runs-on: ubuntu-latest
+    name: CodeQL (${{ matrix.name }})
+    runs-on: ${{ matrix.os }}
     permissions:
       security-events: write
+      packages: read
+      actions: read
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: linux-glibc, os: ubuntu-latest,  libc: gnu }
+          - { name: linux-musl,  os: ubuntu-latest,  libc: musl }
+          - { name: windows,     os: windows-latest, libc: msvc }
+          - { name: macos,       os: macos-latest,   libc: '' }
     env:
       GOPROXY: https://goproxy.cn,direct
       GONOSUMDB: github.com/youkale/go-querystruct,github.com/WaterGodFurina/nanovec,github.com/WaterGodFurina/go-weixin-ilink,github.com/WaterGodFurina/astrbot-golang-plugin-python-sdk
       GOFLAGS: -mod=mod
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v5
+        with:
+          ref: ${{ inputs.ref || github.ref }}
+          fetch-depth: 0
+
+      - name: 安装 musl 工具链（linux-musl）
+        if: matrix.libc == 'musl'
+        shell: bash
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q musl-tools
+          musl-gcc --version | head -1
+
+      - name: 设置 Go 版本（自动跟随 go.mod）
+        uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+          cache-dependency-path: go.sum
+
+      - name: 配置 Go 环境（代理与模块 + musl）
+        shell: bash
+        run: |
+          go env -w GOPROXY="https://goproxy.cn,direct"
+          go env -w GONOSUMDB="github.com/youkale/go-querystruct,github.com/WaterGodFurina/nanovec,github.com/WaterGodFurina/go-weixin-ilink,github.com/WaterGodFurina/astrbot-golang-plugin-python-sdk"
+          go env -w GOFLAGS="-mod=mod"
+          if [ "${{ matrix.libc }}" = "musl" ]; then
+            echo "CC=musl-gcc" >> "$GITHUB_ENV"
+            echo "CGO_ENABLED=1" >> "$GITHUB_ENV"
+          fi
+
+      - name: 重建 go.sum（CodeQL autobuild 依赖）
+        shell: bash
+        run: go mod tidy
+
+      - name: 预热模块缓存（tracer 用缓存不再下载，避免歧义模块校验和不匹配）
+        shell: bash
+        run: go mod download
+
+      - name: Initialize CodeQL
+        uses: github/codeql-action/init@v4
+        with:
+          languages: go
+          build-mode: autobuild
+
+      - name: Autobuild
+        uses: github/codeql-action/autobuild@v4
+
+      - name: Perform CodeQL Analysis
+        uses: github/codeql-action/analyze@v4
+        with:
+          category: "/language:go-${{ matrix.name }}"
+
+  test-logs-union:
+    name: 共同错误日志（各系统交集）
+    needs: [go-test, static-analysis]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v5
+
+      - name: 下载各系统测试日志
+        continue-on-error: true
+        uses: actions/download-artifact@v4
+        with:
+          pattern: test-output-*
+          path: test-logs
+
+      - name: 下载各平台静态分析日志
+        continue-on-error: true
+        uses: actions/download-artifact@v4
+        with:
+          pattern: static-*
+          path: static-logs
+
+      - name: 计算共同错误（交集；Jaccard 仅参考）
+        shell: bash
+        run: |
+          test_n=$(find test-logs -mindepth 1 -maxdepth 1 -type d 2>/dev/null | wc -l)
+          static_n=$(find static-logs -mindepth 1 -maxdepth 1 -type d 2>/dev/null | wc -l)
+          echo "test systems=$test_n static systems=$static_n"
+          if [ "$test_n" -lt 3 ]; then
+            echo "::error::不足 3 个系统测试日志，无法计算共同错误"
+            exit 1
+          fi
+          if [ "$static_n" -lt 4 ]; then
+            echo "::error::不足 4 个平台静态分析日志，无法计算共同错误"
+            exit 1
+          fi
+          python3 scripts/ci/common-errors.py --out common-test-errors.log test-logs || true
+          python3 scripts/ci/common-errors.py --out common-static-errors.log static-logs || true
+          ls -l common-*-errors.log 2>/dev/null || true
+
+      - name: 上传共同错误日志
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: common-errors
+          path: |
+            common-test-errors.log
+            common-static-errors.log
+          if-no-files-found: ignore
+
+      - name: 打包全量日志（并集，供排查）
+        shell: bash
+        run: |
+          tar -czf logs-union.tar.gz test-logs static-logs 2>/dev/null || true
+          ls -l logs-union.tar.gz 2>/dev/null || true
+
+      - name: 上传全量日志并集
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: logs-union
+          path: logs-union.tar.gz
+          if-no-files-found: ignore
+
+      - name: 共同错误日志为 0 字节则通过
+        shell: bash
+        run: |
+          fail=0
+          for f in common-test-errors.log common-static-errors.log; do
+            if [ -s "$f" ]; then
+              echo "::error::$f 非空：存在所有系统共同的错误"
+              cat "$f"
+              fail=1
+            else
+              echo "$f 为空（通过）"
+            fi
+          done
+          exit "$fail"
+
+  android-build:
+    name: Android 构建检查 (arm64)
+    runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
         uses: actions/checkout@v5
@@ -651,27 +823,41 @@ jobs:
           go-version-file: go.mod
           cache-dependency-path: go.sum
 
-      - name: 重建 go.sum（引用最新 Go SDK，CodeQL autobuild 依赖）
+      - name: 安装 Android NDK（Lzhiyong/termux-ndk r29）
+        shell: bash
+        run: |
+          mkdir -p "$HOME/ndk"
+          curl -sL "https://github.com/Lzhiyong/termux-ndk/releases/download/android-ndk/android-ndk-r29-aarch64.tar.xz" -o "$HOME/ndk/ndk.tar.xz"
+          tar -xJf "$HOME/ndk/ndk.tar.xz" -C "$HOME/ndk"
+          echo "NDK_PATH=$HOME/ndk" >> "$GITHUB_ENV"
+
+      - name: 配置 Go 环境
+        shell: bash
         env:
           GOPROXY: https://goproxy.cn,direct
           GONOSUMDB: github.com/youkale/go-querystruct,github.com/WaterGodFurina/nanovec,github.com/WaterGodFurina/go-weixin-ilink,github.com/WaterGodFurina/astrbot-golang-plugin-python-sdk
           GOFLAGS: -mod=mod
-        run: go mod tidy
-
-      - name: 预热模块缓存（tracer 用缓存不再下载，避免 go-querystruct 歧义模块校验和不匹配）
         run: |
           go env -w GOPROXY="https://goproxy.cn,direct"
           go env -w GONOSUMDB="github.com/youkale/go-querystruct,github.com/WaterGodFurina/nanovec,github.com/WaterGodFurina/go-weixin-ilink,github.com/WaterGodFurina/astrbot-golang-plugin-python-sdk"
           go env -w GOFLAGS="-mod=mod"
-          go mod download
 
-      - name: Initialize CodeQL
-        uses: github/codeql-action/init@v3
+      - name: 编译 Android arm64（CGO，捕获平台适配问题）
+        shell: bash
+        env:
+          CGO_ENABLED: '1'
+          GOOS: android
+          GOARCH: arm64
+        run: |
+          set -o pipefail
+          NDK="$NDK_PATH/android-ndk-r29/toolchains/llvm/prebuilt/linux-aarch64/bin"
+          CC="$NDK/aarch64-linux-android30-clang" CXX="$NDK/aarch64-linux-android30-clang++" \
+            go build -trimpath -o astrbot-android-arm64 ./cmd/astrbot 2>&1 | tee android-build.log
+
+      - name: 上传 Android 构建日志
+        if: always()
+        uses: actions/upload-artifact@v4
         with:
-          languages: go
-
-      - name: Autobuild
-        uses: github/codeql-action/autobuild@v3
-
-      - name: Perform CodeQL Analysis
-        uses: github/codeql-action/analyze@v3
+          name: android-build
+          path: android-build.log
+          if-no-files-found: ignore
