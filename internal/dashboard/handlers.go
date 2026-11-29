@@ -257,7 +257,7 @@ func (s *Server) getSystemMetadata() *config.OrderedJSON {
 func (s *Server) getProfileMetadata() *config.OrderedJSON {
 	metadata := metadataFromJSON()
 	for _, k := range metadata.Keys() {
-		if k != "ai_group" && k != "platform_group" && k != "plugin_group" && k != "ext_group" {
+		if k != "ai_group" && k != "platform_group" && k != "access_group" && k != "plugin_group" && k != "ext_group" {
 			metadata.Delete(k)
 		}
 	}
