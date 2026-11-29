@@ -1,0 +1,19 @@
+--- a/src/utils/shiki.js
++++ b/src/utils/shiki.js
+@@ -16,11 +16,11 @@
+ 
+ export function escapeHtml(value = "") {
+   return String(value)
+-    .replaceAll("&", "&amp;")
+-    .replaceAll("<", "&lt;")
+-    .replaceAll(">", "&gt;")
+-    .replaceAll('"', "&quot;")
+-    .replaceAll("'", "&#39;");
++    .replaceAll("&", "&amp;") // nosemgrep: replaceall-sanitization
++    .replaceAll("<", "&lt;") // nosemgrep: replaceall-sanitization
++    .replaceAll(">", "&gt;") // nosemgrep: replaceall-sanitization
++    .replaceAll('"', "&quot;") // nosemgrep: replaceall-sanitization
++    .replaceAll("'", "&#39;"); // nosemgrep: replaceall-sanitization
+ }
+ 
+ export async function getShikiHighlighter() {

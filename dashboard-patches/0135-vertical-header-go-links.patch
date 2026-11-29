@@ -1,0 +1,11 @@
+--- a/src/layouts/full/vertical-header/VerticalHeader.vue
++++ b/src/layouts/full/vertical-header/VerticalHeader.vue
+@@ -1637,7 +1651,7 @@
+                     t("core.header.updateDialog.preReleaseWarning.description")
+                   }}
+                   <a
+-                    href="https://github.com/AstrBotDevs/AstrBot/issues"
++                    href="https://github.com/WaterGodFurina/Astrbot-golang/issues"
+                     target="_blank"
+                     class="text-decoration-none"
+                   >

@@ -1,0 +1,789 @@
+--- a/src/views/ExtensionPage.vue
++++ b/src/views/ExtensionPage.vue
+@@ -75,6 +75,7 @@
+   showSourceManagerDialog,
+   sourceName,
+   sourceUrl,
++  sourceType,
+   sourceResolving,
+   sourceResolveVisible,
+   sourceMarketMeta,
+@@ -99,11 +100,11 @@
+   normalizeStr,
+   toPinyinText,
+   toInitials,
++  getMarketPluginKey,
+   pluginHeaders,
+   filteredExtensions,
+   filteredPlugins,
+   filteredMarketPlugins,
+-  getMarketPluginKey,
+   sortedPlugins,
+   RANDOM_PLUGINS_COUNT,
+   randomPlugins,
+@@ -161,6 +162,33 @@
+   showVersionSupportWarning,
+   continueInstallIgnoringVersionWarning,
+   cancelInstallOnVersionWarning,
++  riskDialog,
++  confirmRiskInstall,
++  cancelRiskInstall,
++  ccDialog,
++  chooseCCGCC,
++  chooseCCClang,
++  chooseCCZigCC,
++  cancelCCInstall,
++  goSdkDialog,
++  chooseGoDownload,
++  cancelGoDownload,
++  pythonRuntimeDialog,
++  choosePythonDownload,
++  cancelPythonDownload,
++  depsModeDialog,
++  chooseDepsMode,
++  cancelDepsMode,
++  copyPkgCommand,
++  nativeDialog,
++  requestInstall,
++  confirmNativeInstall,
++  cancelNativeInstall,
++  runtimeDialog,
++  confirmRuntimeChoice,
++  cancelRuntimeChoice,
++  nativeRebuildDialog,
++  installProgress,
+   newExtension,
+   normalizePlatformList,
+   getPlatformDisplayList,
+@@ -191,6 +219,41 @@
+   { title: "CRITICAL", value: "CRITICAL" },
+ ]);
+ 
++// 运行方式选择弹窗的选项（按探测到的语言）：Go → gRPC/Native；
++// Python → 共享进程/独立进程。isolated 不是用户选项（Watchdog 派生状态）。
++const runtimeOptionList = computed(() => {
++  const lang = runtimeDialog.language;
++  if (lang === "python") {
++    return [
++      {
++        value: "shared",
++        title: tm("dialogs.runtime_preference.pythonShared"),
++        desc: tm("dialogs.runtime_preference.pythonSharedDesc"),
++      },
++      {
++        value: "grpc",
++        title: tm("dialogs.runtime_preference.pythonGrpc"),
++        desc: tm("dialogs.runtime_preference.pythonGrpcDesc"),
++      },
++    ];
++  }
++  return [
++    {
++      value: "grpc",
++      title: tm("dialogs.runtime_preference.goGrpc"),
++      desc: tm("dialogs.runtime_preference.goGrpcDesc"),
++    },
++    {
++      value: "native",
++      title: tm("dialogs.runtime_preference.goNative"),
++      desc: tm("dialogs.runtime_preference.goNativeDesc"),
++    },
++  ];
++});
++const selectedRuntimeOption = computed(() =>
++  runtimeOptionList.value.find((o) => o.value === runtimeDialog.selected),
++);
++
+ const selectedPluginId = computed(() => {
+   const pluginId = route.params.pluginId;
+   return Array.isArray(pluginId) ? pluginId[0] : pluginId || "";
+@@ -218,12 +281,11 @@
+     ? pluginMarketData.value
+     : [];
+   const installedPlugin = selectedInstalledPlugin.value;
+-  // Resolve by the unique market plugin key first; the `name` match is a
+-  // fallback for legacy deep links, since multiple market entries can share
+-  // the same metadata name.
++  // 优先按唯一市场键解析（market_plugin_id → repo → name），name 匹配仅作
++  // 旧版深链回退——多个市场条目可能共用同一个 name（对齐上游语义）。
+   const marketKeyMatch =
+     market.find((item) => getMarketPluginKey(item) === selectedPluginId.value) ||
+-      null;
++    null;
+   const marketNameMatch =
+     market.find((item) => item.name === selectedPluginId.value) || null;
+   const marketMatch = marketKeyMatch || marketNameMatch;
+@@ -378,8 +440,8 @@
+         ></div>
+         <v-btn
+           variant="text"
+-          prepend-icon="mdi-upload"
+-          href="https://cloud.astrbot.app/publish"
++          prepend-icon="mdi-github"
++          href="https://github.com/WaterGodFurina/AstrBot-go-market"
+           target="_blank"
+           color="primary"
+           class="text-none"
+@@ -654,6 +716,468 @@
+     </v-card>
+   </v-dialog>
+ 
++  <!-- 运行方式选择对话框：拿到插件包并探测到语言后弹出（plugin_runtime_prompt） -->
++  <v-dialog v-model="runtimeDialog.show" width="560" persistent>
++    <v-card>
++      <v-card-title class="text-h3 pa-4 pb-0 pl-6">
++        {{ tm("dialogs.runtime_preference.title") }}
++      </v-card-title>
++      <v-card-text class="pt-4">
++        <p class="text-body-2 text-medium-emphasis mb-3">
++          {{ tm("dialogs.runtime_preference.hint") }}
++        </p>
++
++        <div
++          v-for="opt in runtimeOptionList"
++          :key="opt.value"
++          class="runtime-option pa-3 mb-2"
++          :class="{ 'runtime-option--selected': runtimeDialog.selected === opt.value }"
++          role="radio"
++          :aria-checked="runtimeDialog.selected === opt.value"
++          tabindex="0"
++          @click="runtimeDialog.selected = opt.value"
++        >
++          <div class="d-flex align-center">
++            <v-icon
++              size="20"
++              :color="
++                runtimeDialog.selected === opt.value ? 'primary' : 'grey'
++              "
++              class="mr-2"
++            >
++              {{
++                runtimeDialog.selected === opt.value
++                  ? "mdi-radiobox-marked"
++                  : "mdi-radiobox-blank"
++              }}
++            </v-icon>
++            <span class="text-body-1">{{ opt.title }}</span>
++          </div>
++        </div>
++
++        <!-- 选中项优缺点（显示在所有选项下方，跟随选中项切换） -->
++        <div
++          v-if="selectedRuntimeOption"
++          class="runtime-option-desc pa-3 mt-2 text-body-2"
++        >
++          {{ selectedRuntimeOption.desc }}
++        </div>
++      </v-card-text>
++      <v-card-actions>
++        <v-spacer />
++        <v-btn variant="text" @click="cancelRuntimeChoice">
++          {{ tm("dialogs.runtime_preference.cancel") }}
++        </v-btn>
++        <v-btn color="primary" variant="flat" @click="confirmRuntimeChoice">
++          {{ tm("dialogs.runtime_preference.confirm") }}
++        </v-btn>
++      </v-card-actions>
++    </v-card>
++  </v-dialog>
++
++  <!-- Native 插件后台重编译提醒：.so 加载失败（多为 Go 版本升级导致 ABI
++       不兼容）时，宿主在后台重编译，不阻塞 WebUI；此处仅提醒用户。 -->
++  <v-dialog v-model="nativeRebuildDialog.show" width="560">
++    <v-card>
++      <v-card-title class="text-h3 pa-4 pb-0 pl-6">
++        {{ tm("dialogs.native_rebuild.title") }}
++      </v-card-title>
++      <v-card-text class="pt-4">
++        <v-alert type="info" variant="tonal" density="comfortable" class="mb-3">
++          <span v-if="nativeRebuildDialog.pluginName" class="font-weight-medium">
++            {{ nativeRebuildDialog.pluginName }}
++          </span>
++          {{ nativeRebuildDialog.message }}
++        </v-alert>
++        <div class="text-medium-emphasis text-body-2">
++          {{ tm("dialogs.native_rebuild.hint") }}
++        </div>
++      </v-card-text>
++      <v-card-actions>
++        <v-spacer />
++        <v-btn
++          variant="text"
++          @click="nativeRebuildDialog.show = false"
++        >
++          {{ tm("dialogs.native_rebuild.ok") }}
++        </v-btn>
++      </v-card-actions>
++    </v-card>
++  </v-dialog>
++
++  <!-- 插件源码风险警告对话框 -->
++  <v-dialog v-model="nativeDialog.show" width="620" persistent>
++    <v-card>
++      <v-card-title class="text-h3 pa-4 pb-0 pl-6">
++        {{ tm("dialogs.native_runtime.title") }}
++      </v-card-title>
++      <v-card-text class="pa-6">
++        <v-alert type="warning" variant="tonal" density="comfortable" class="mb-4">
++          {{ nativeDialog.message || tm("dialogs.native_runtime.message") }}
++        </v-alert>
++        <ul class="native-warning-list text-body-2">
++          <li>{{ tm("dialogs.native_runtime.bullet1") }}</li>
++          <li>{{ tm("dialogs.native_runtime.bullet2") }}</li>
++          <li>{{ tm("dialogs.native_runtime.bullet3") }}</li>
++          <li>{{ tm("dialogs.native_runtime.bullet4") }}</li>
++        </ul>
++        <div class="text-medium-emphasis mt-3">
++          {{ tm("dialogs.native_runtime.hint") }}
++        </div>
++      </v-card-text>
++      <v-card-actions>
++        <v-spacer></v-spacer>
++        <v-btn color="grey" variant="text" @click="cancelNativeInstall">{{
++          tm("buttons.cancel")
++        }}</v-btn>
++        <v-btn color="warning" variant="text" @click="confirmNativeInstall">{{
++          tm("dialogs.native_runtime.confirm")
++        }}</v-btn>
++      </v-card-actions>
++    </v-card>
++  </v-dialog>
++
++  <v-dialog v-model="riskDialog.show" width="640" persistent>
++    <v-card>
++      <v-card-title class="text-h3 pa-4 pb-0 pl-6 d-flex align-center">
++        <v-icon color="error" class="mr-2">mdi-shield-alert</v-icon>
++        {{ tm("dialogs.risk_warning.title") }}
++      </v-card-title>
++      <v-card-text>
++        <div class="mb-2">
++          {{ riskDialog.message || tm("dialogs.risk_warning.message") }}
++        </div>
++        <div
++          v-if="riskDialog.risks.length"
++          class="risk-finding-list"
++          style="max-height: 300px; overflow-y: auto"
++        >
++          <div
++            v-for="(finding, index) in riskDialog.risks"
++            :key="index"
++            class="risk-finding mb-2"
++            style="
++              border: 1px solid rgba(var(--v-theme-error), 0.4);
++              border-radius: 6px;
++              padding: 8px;
++            "
++          >
++            <div class="d-flex align-center">
++              <v-chip
++                size="small"
++                color="error"
++                variant="tonal"
++                class="mr-2"
++              >
++                {{ finding.import }}
++              </v-chip>
++              <code>{{ finding.file }}:{{ finding.line }}</code>
++            </div>
++            <pre
++              class="text-caption mt-1 mb-0"
++              style="white-space: pre-wrap; overflow-wrap: anywhere"
++            >{{ finding.snippet }}</pre>
++          </div>
++        </div>
++        <div class="text-medium-emphasis mt-2">
++          {{ tm("dialogs.risk_warning.hint") }}
++        </div>
++      </v-card-text>
++      <v-card-actions>
++        <v-spacer></v-spacer>
++        <v-btn color="grey" variant="text" @click="cancelRiskInstall">
++          {{ tm("dialogs.risk_warning.cancel") }}
++        </v-btn>
++        <v-btn color="error" variant="tonal" @click="confirmRiskInstall">
++          {{ tm("dialogs.risk_warning.confirm") }}
++        </v-btn>
++      </v-card-actions>
++    </v-card>
++  </v-dialog>
++
++  <!-- C 编译器选择对话框 -->
++  <v-dialog v-model="ccDialog.show" width="560" persistent>
++    <v-card>
++      <v-card-title class="text-h3 pa-4 pb-0 pl-6 d-flex align-center">
++        <v-icon color="warning" class="mr-2">mdi-language-cpp</v-icon>
++        {{ tm("dialogs.c_compiler.title") }}
++      </v-card-title>
++      <v-card-text>
++        <div class="mb-2">{{ ccDialog.message }}</div>
++        <div v-if="ccDialog.hasGCC" class="mb-2">
++          <div class="d-flex align-center">
++            <v-chip size="small" color="success" variant="tonal" class="mr-2">
++              GCC
++            </v-chip>
++            <code>{{ ccDialog.gccPath }}</code>
++          </div>
++          <div v-if="ccDialog.gccVersion" class="mt-1 text-caption">
++            {{ ccDialog.gccVersion }}
++          </div>
++        </div>
++        <div v-if="ccDialog.hasClang" class="mb-2">
++          <div class="d-flex align-center">
++            <v-chip size="small" color="info" variant="tonal" class="mr-2">
++              Clang
++            </v-chip>
++            <code>{{ ccDialog.clangPath }}</code>
++          </div>
++          <div v-if="ccDialog.clangVersion" class="mt-1 text-caption">
++            {{ ccDialog.clangVersion }}
++          </div>
++        </div>
++        <div class="text-medium-emphasis">
++          {{
++            ccDialog.hasGCC
++              ? tm("dialogs.c_compiler.choose_gcc_hint")
++              : ccDialog.hasClang
++                ? tm("dialogs.c_compiler.choose_clang_hint")
++                : tm("dialogs.c_compiler.download_hint")
++          }}
++        </div>
++        <div v-if="ccDialog.mirrors.length" class="mt-3">
++          <div class="text-body-2 mb-1">
++            {{ tm("dialogs.c_compiler.mirrorLabel") }}
++          </div>
++          <v-select
++            v-model="ccDialog.selectedMirror"
++            :items="ccDialog.mirrors"
++            density="compact"
++            variant="outlined"
++            hide-details
++          ></v-select>
++          <div class="text-caption text-medium-emphasis mt-1">
++            {{ tm("dialogs.c_compiler.mirrorHint") }}
++          </div>
++        </div>
++      </v-card-text>
++      <v-card-actions>
++        <v-spacer></v-spacer>
++        <v-btn color="grey" variant="text" @click="cancelCCInstall">
++          {{ tm("dialogs.c_compiler.cancel") }}
++        </v-btn>
++        <template v-if="ccDialog.hasGCC">
++          <v-btn color="success" variant="tonal" @click="chooseCCGCC">
++            {{ tm("dialogs.c_compiler.use_gcc") }}
++          </v-btn>
++          <v-btn color="primary" variant="tonal" @click="chooseCCZigCC">
++            {{ tm("dialogs.c_compiler.download") }}
++          </v-btn>
++        </template>
++        <template v-else-if="ccDialog.hasClang">
++          <v-btn color="info" variant="tonal" @click="chooseCCClang">
++            {{ tm("dialogs.c_compiler.use_clang") }}
++          </v-btn>
++          <v-btn color="primary" variant="tonal" @click="chooseCCZigCC">
++            {{ tm("dialogs.c_compiler.download") }}
++          </v-btn>
++        </template>
++        <v-btn
++          v-else
++          color="primary"
++          variant="tonal"
++          @click="chooseCCZigCC"
++        >
++          {{ tm("dialogs.c_compiler.download") }}
++        </v-btn>
++      </v-card-actions>
++    </v-card>
++  </v-dialog>
++
++  <!-- Go SDK 缺失对话框 -->
++  <v-dialog v-model="goSdkDialog.show" width="560" persistent>
++    <v-card>
++      <v-card-title class="text-h3 pa-4 pb-0 pl-6 d-flex align-center">
++        <v-icon color="warning" class="mr-2">mdi-language-go</v-icon>
++        {{ tm("dialogs.go_sdk.title") }}
++      </v-card-title>
++      <v-card-text>
++        <div class="mb-2">{{ goSdkDialog.message }}</div>
++        <template v-if="goSdkDialog.android">
++          <div class="mb-2 text-medium-emphasis">
++            {{ tm("dialogs.go_sdk.android_hint") }}
++          </div>
++          <div class="d-flex align-center mb-2">
++            <code class="flex-grow-1">pkg update && pkg install golang</code>
++            <v-btn
++              size="small"
++              variant="tonal"
++              @click="copyPkgCommand('pkg update && pkg install golang')"
++            >
++              {{ tm("dialogs.go_sdk.copy") }}
++            </v-btn>
++          </div>
++        </template>
++        <div v-else class="text-medium-emphasis">
++          {{ tm("dialogs.go_sdk.download_hint") }}
++          <div
++            v-if="goSdkDialog.mirrors.length"
++            class="mt-2 text-body-2 font-weight-medium"
++          >
++            {{ tm("dialogs.go_sdk.mirrorLabel") }}
++          </div>
++          <v-radio-group
++            v-if="goSdkDialog.mirrors.length"
++            v-model="goSdkDialog.selectedMirror"
++            hide-details
++            class="mt-1"
++          >
++            <v-radio
++              v-for="m in goSdkDialog.mirrors"
++              :key="m"
++              :label="m"
++              :value="m"
++            ></v-radio>
++          </v-radio-group>
++        </div>
++      </v-card-text>
++      <v-card-actions>
++        <v-spacer></v-spacer>
++        <template v-if="goSdkDialog.android">
++          <v-btn color="success" variant="tonal" @click="cancelGoDownload">
++            {{ tm("dialogs.go_sdk.installed") }}
++          </v-btn>
++        </template>
++        <template v-else>
++          <v-btn color="grey" variant="text" @click="cancelGoDownload">
++            {{ tm("dialogs.go_sdk.cancel") }}
++          </v-btn>
++          <v-btn color="primary" variant="tonal" @click="chooseGoDownload">
++            {{ tm("dialogs.go_sdk.download") }}
++          </v-btn>
++        </template>
++      </v-card-actions>
++    </v-card>
++  </v-dialog>
++
++  <!-- Python 运行时缺失对话框 -->
++  <v-dialog v-model="pythonRuntimeDialog.show" width="560" persistent>
++    <v-card>
++      <v-card-title class="text-h3 pa-4 pb-0 pl-6 d-flex align-center">
++        <v-icon color="warning" class="mr-2">mdi-language-python</v-icon>
++        {{ tm("dialogs.python_runtime.title") }}
++      </v-card-title>
++      <v-card-text>
++        <div class="mb-2">{{ pythonRuntimeDialog.message }}</div>
++        <template v-if="pythonRuntimeDialog.android">
++          <div class="mb-2 text-medium-emphasis">
++            {{ tm("dialogs.python_runtime.android_hint") }}
++          </div>
++          <div class="d-flex align-center mb-2">
++            <code class="flex-grow-1">{{ pythonRuntimeDialog.command || "pkg update && pkg install python" }}</code>
++            <v-btn
++              size="small"
++              variant="tonal"
++              @click="copyPkgCommand(pythonRuntimeDialog.command || 'pkg update && pkg install python')"
++            >
++              {{ tm("dialogs.python_runtime.copy") }}
++            </v-btn>
++          </div>
++        </template>
++        <div v-else class="text-medium-emphasis">
++          {{ tm("dialogs.python_runtime.download_hint") }}
++          <div
++            v-if="pythonRuntimeDialog.primary"
++            class="mt-2 text-body-2 font-weight-medium"
++          >
++            {{ tm("dialogs.python_runtime.primaryLabel") }}
++          </div>
++          <v-radio-group
++            v-if="pythonRuntimeDialog.primary"
++            v-model="pythonRuntimeDialog.selectedMirror"
++            hide-details
++            class="mt-1"
++          >
++            <v-radio
++              :label="pythonRuntimeDialog.primary"
++              :value="pythonRuntimeDialog.primary"
++            ></v-radio>
++          </v-radio-group>
++          <div
++            v-if="pythonRuntimeDialog.mirrors.length"
++            class="mt-2 text-body-2 font-weight-medium"
++          >
++            {{ tm("dialogs.python_runtime.mirrorLabel") }}
++          </div>
++          <v-radio-group
++            v-if="pythonRuntimeDialog.mirrors.length"
++            v-model="pythonRuntimeDialog.selectedMirror"
++            hide-details
++            class="mt-1"
++          >
++            <v-radio
++              v-for="m in pythonRuntimeDialog.mirrors"
++              :key="m"
++              :label="m"
++              :value="m"
++            ></v-radio>
++          </v-radio-group>
++        </div>
++      </v-card-text>
++      <v-card-actions>
++        <v-spacer></v-spacer>
++        <template v-if="pythonRuntimeDialog.android">
++          <v-btn color="success" variant="tonal" @click="cancelPythonDownload">
++            {{ tm("dialogs.python_runtime.installed") }}
++          </v-btn>
++        </template>
++        <template v-else>
++          <v-btn color="grey" variant="text" @click="cancelPythonDownload">
++            {{ tm("dialogs.python_runtime.cancel") }}
++          </v-btn>
++          <v-btn
++            color="primary"
++            variant="tonal"
++            @click="choosePythonDownload"
++          >
++            {{ tm("dialogs.python_runtime.download") }}
++          </v-btn>
++        </template>
++      </v-card-actions>
++    </v-card>
++  </v-dialog>
++
++  <!-- Python 依赖安装模式选择对话框 -->
++  <v-dialog v-model="depsModeDialog.show" width="560" persistent>
++    <v-card>
++      <v-card-title class="text-h3 pa-4 pb-0 pl-6 d-flex align-center">
++        <v-icon color="warning" class="mr-2">mdi-package-variant-closed</v-icon>
++        {{ tm("dialogs.depsMode.title") }}
++      </v-card-title>
++      <v-card-text>
++        <div v-if="depsModeDialog.message" class="mb-2">
++          {{ depsModeDialog.message }}
++        </div>
++        <div class="mb-2 text-medium-emphasis">
++          {{ tm("dialogs.depsMode.desc") }}
++        </div>
++        <div class="text-body-2 text-medium-emphasis">
++          {{ tm("dialogs.depsMode.hint") }}
++        </div>
++      </v-card-text>
++      <v-card-actions>
++        <v-spacer></v-spacer>
++        <v-btn color="grey" variant="text" @click="cancelDepsMode">
++          {{ tm("dialogs.depsMode.cancel") }}
++        </v-btn>
++        <v-btn
++          :color="depsModeDialog.primary === 'lazy' ? 'primary' : 'grey'"
++          variant="tonal"
++          @click="chooseDepsMode('lazy')"
++        >
++          {{ tm("dialogs.depsMode.lazyLabel") }}
++        </v-btn>
++        <v-btn
++          :color="depsModeDialog.primary === 'full' ? 'primary' : 'grey'"
++          variant="tonal"
++          @click="chooseDepsMode('full')"
++        >
++          {{ tm("dialogs.depsMode.fullLabel") }}
++        </v-btn>
++      </v-card-actions>
++    </v-card>
++  </v-dialog>
++
+   <!-- 上传插件对话框 -->
+   <v-dialog v-model="dialog" width="500">
+     <div
+@@ -769,6 +1293,7 @@
+ 
+           <ProxySelector
+             v-if="installUsesGithubArchiveSource"
++            :model-value="commonStore.githubProxyConfig"
+             class="mt-4"
+           />
+         </div>
+@@ -947,11 +1472,34 @@
+ 
+                 <ProxySelector
+                   v-if="installUsesGithubArchiveSource"
++                  :model-value="commonStore.githubProxyConfig"
+                 ></ProxySelector>
+               </div>
+             </v-window-item>
+           </v-window>
+         </template>
++
++      </div>
++
++      <div
++        v-if="installProgress.show"
++        class="install-progress pa-4 pb-0"
++        style="padding-top: 0"
++      >
++        <v-progress-linear
++          :model-value="installProgress.percent"
++          color="primary"
++          height="8"
++          rounded
++          striped
++        ></v-progress-linear>
++        <div class="d-flex align-center text-caption mt-2">
++          <v-icon size="16" class="mr-1">mdi-download</v-icon>
++          {{ installProgress.text || tm("dialogs.install.preparing") }}
++          <span v-if="installProgress.percent > 0">
++            ({{ installProgress.percent }}%)
++          </span>
++        </div>
+       </div>
+ 
+       <div class="v-card-actions">
+@@ -964,7 +1512,7 @@
+           variant="text"
+           :loading="loading_ || installUrlValidation.validating"
+           :disabled="loading_ || installUrlValidation.validating"
+-          @click="newExtension()"
++          @click="requestInstall()"
+           >{{ tm("buttons.install") }}</v-btn
+         >
+       </div>
+@@ -993,57 +1541,45 @@
+ 
+         <v-list density="compact" nav class="pa-0">
+           <v-list-item
+-            rounded="md"
+-            color="primary"
+-            :active="selectedSource === null"
+-            @click="selectPluginSource(null)"
+-          >
+-            <template v-slot:prepend>
+-              <v-icon
+-                icon="mdi-shield-check"
+-                size="small"
+-                class="mr-2"
+-              ></v-icon>
+-            </template>
+-            <v-list-item-title>{{
+-              tm("market.defaultSource")
+-            }}</v-list-item-title>
+-          </v-list-item>
+-
+-          <v-list-item
+             v-for="source in customSources"
+-            :key="source.url"
++            :key="source.url || 'default'"
+             rounded="md"
+             color="primary"
+-            :active="selectedSource === source.url"
+-            @click="selectPluginSource(source.url)"
++            :active="
++              source.url
++                ? selectedSource === source.url
++                : selectedSource === null || selectedSource === ''
++            "
++            @click="selectPluginSource(source.url || null)"
+           >
+             <template v-slot:prepend>
+               <v-icon
+-                icon="mdi-link-variant"
++                :icon="source.builtin ? 'mdi-shield-check' : 'mdi-link-variant'"
+                 size="small"
+                 class="mr-2"
+               ></v-icon>
+             </template>
+             <v-list-item-title>{{ source.name }}</v-list-item-title>
+             <v-list-item-subtitle class="text-caption">{{
+-              source.url
++              source.url || tm("market.defaultSourceHint")
+             }}</v-list-item-subtitle>
+             <template v-slot:append>
+-              <v-btn
+-                icon="mdi-pencil-outline"
+-                size="small"
+-                variant="text"
+-                color="medium-emphasis"
+-                @click.stop="editCustomSource(source)"
+-              ></v-btn>
+-              <v-btn
+-                icon="mdi-trash-can-outline"
+-                size="small"
+-                variant="text"
+-                color="error"
+-                @click.stop="removeCustomSource(source)"
+-              ></v-btn>
++              <template v-if="!source.builtin">
++                <v-btn
++                  icon="mdi-pencil-outline"
++                  size="small"
++                  variant="text"
++                  color="medium-emphasis"
++                  @click.stop="editCustomSource(source)"
++                ></v-btn>
++                <v-btn
++                  icon="mdi-trash-can-outline"
++                  size="small"
++                  variant="text"
++                  color="error"
++                  @click.stop="removeCustomSource(source)"
++                ></v-btn>
++              </template>
+             </template>
+           </v-list-item>
+         </v-list>
+@@ -1081,6 +1617,19 @@
+             {{ tm("messages.enterJsonUrl") }}
+           </div>
+ 
++          <v-radio-group
++            v-model="sourceType"
++            class="mt-2"
++            hide-details
++            density="compact"
++          >
++            <v-radio label="Golang" value="golang"></v-radio>
++            <v-radio label="Python" value="python"></v-radio>
++          </v-radio-group>
++          <div class="text-caption text-medium-emphasis mt-1">
++            {{ tm("market.sourceTypeHint") }}
++          </div>
++
+           <v-alert
+             v-if="sourceResolveVisible && sourceResolveCurrent"
+             type="success"
+@@ -1231,6 +1780,7 @@
+ 
+           <ProxySelector
+             v-if="updateUsesGithubArchiveSource"
++            :model-value="commonStore.githubProxyConfig"
+             class="mt-4"
+           />
+         </div>
+@@ -1292,6 +1842,30 @@
+   background-color: #f5f5f5;
+ }
+ 
++.runtime-option {
++  border: 1px solid rgba(128, 128, 128, 0.35);
++  border-radius: 8px;
++  cursor: pointer;
++  transition: border-color 0.2s, background-color 0.2s;
++}
++
++.runtime-option:hover {
++  border-color: rgba(128, 128, 128, 0.7);
++}
++
++.runtime-option--selected {
++  border-color: rgb(var(--v-theme-primary));
++  background-color: rgba(var(--v-theme-primary), 0.06);
++}
++
++.runtime-option-desc {
++  border-radius: 8px;
++  background-color: rgba(128, 128, 128, 0.08);
++  color: rgba(var(--v-theme-on-surface), 0.75);
++  line-height: 1.6;
++  white-space: pre-line;
++}
++
+ .fab-button {
+   transition: all 0.3s cubic-bezier(0.25, 0.8, 0.25, 1);
+   box-shadow: 0 4px 6px rgba(0, 0, 0, 0.1);

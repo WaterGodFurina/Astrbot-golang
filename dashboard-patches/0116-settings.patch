@@ -1,0 +1,241 @@
+--- a/src/views/Settings.vue
++++ b/src/views/Settings.vue
+@@ -173,7 +173,48 @@
+                                     <div class="settings-item__subtitle">{{ tm('network.githubProxy.subtitle') }}</div>
+                                 </div>
+                                 <div class="settings-item__control settings-item__control--proxy">
+-                                    <ProxySelector />
++                                    <ProxySelector
++                                        :model-value="systemConfigData.github_proxy"
++                                        @update:model-value="(v) => { systemConfigData.github_proxy = v || ''; }"
++                                    />
++                                </div>
++                            </div>
++                        </div>
++                    </div>
++                </section>
++
++                <section id="settings-plugins" class="settings-section" v-show="activeSettingsSection === 'plugins'">
++                    <div class="settings-section__heading">
++                        <div class="settings-section__title">{{ tm('sections.plugins.title') }}</div>
++                    </div>
++                    <div class="settings-section__content">
++                        <template v-if="!systemConfigLoading">
++                            <div
++                                v-for="group in pluginsSystemConfigGroups"
++                                :key="group.key"
++                                class="system-config-group"
++                                @focusout.capture="scheduleSystemConfigAutoSave"
++                            >
++                                <div class="system-config-group__title">{{ group.title }}</div>
++                                <AstrBotConfigV4
++                                    :metadata="group.metadata"
++                                    :iterable="systemConfigData"
++                                    :metadata-key="group.key"
++                                />
++                            </div>
++                        </template>
++
++                        <div class="settings-list-card">
++                            <div class="settings-item">
++                                <div class="settings-item__label">
++                                    <div class="settings-item__title">{{ tm('plugins.sleep.title') }}</div>
++                                    <div class="settings-item__subtitle">{{ tm('plugins.sleep.subtitle') }}</div>
++                                </div>
++                                <div class="settings-item__control">
++                                    <v-btn color="primary" variant="tonal" @click="openPluginsPage">
++                                        <v-icon class="mr-2">mdi-puzzle-outline</v-icon>
++                                        {{ tm('plugins.sleep.button') }}
++                                    </v-btn>
+                                 </div>
+                             </div>
+                         </div>
+@@ -498,6 +539,7 @@
+ 
+ <script setup>
+ import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
++import { useRouter } from 'vue-router';
+ import { apiKeyApi, systemConfigApi } from '@/api/v1';
+ import AstrBotConfigV4 from '@/components/shared/AstrBotConfigV4.vue';
+ import WaitingForRestart from '@/components/shared/WaitingForRestart.vue';
+@@ -510,6 +552,7 @@
+ import ChangelogDialog from '@/components/shared/ChangelogDialog.vue';
+ import { restartAstrBot as restartAstrBotRuntime } from '@/utils/restartAstrBot';
+ import { copyToClipboard } from '@/utils/clipboard';
++import { removeToken } from '@/utils/token';
+ import { useI18n, useModuleI18n } from '@/i18n/composables';
+ import { useTheme } from 'vuetify';
+ import { PurpleTheme } from '@/theme/LightTheme';
+@@ -522,6 +565,7 @@
+ const toastStore = useToastStore();
+ const confirmDialog = useConfirmDialog();
+ const theme = useTheme();
++const router = useRouter();
+ 
+ const getStoredColor = (key, fallback) => {
+     const stored = typeof window !== 'undefined' ? localStorage.getItem(key) : null;
+@@ -643,6 +687,7 @@
+ const settingsNavItems = computed(() => [
+     { id: 'general', label: tm('sections.general.title'), icon: 'mdi mdi-tune-variant' },
+     { id: 'appearance', label: tm('sections.appearance.title'), icon: 'mdi mdi-palette-outline' },
++    { id: 'plugins', label: tm('sections.plugins.title'), icon: 'mdi mdi-puzzle-outline' },
+     { id: 'network', label: tm('sections.network.title'), icon: 'mdi mdi-lan-connect' },
+     { id: 'security', label: tm('sections.security.title'), icon: 'mdi mdi-shield-lock-outline' },
+     { id: 'maintenance', label: tm('sections.maintenance.title'), icon: 'mdi mdi-tools' },
+@@ -656,9 +701,9 @@
+ };
+ 
+ const openFaqLink = () => {
+-    openExternalLink(locale.value.startsWith('zh-')
+-        ? 'https://docs.astrbot.app/faq.html'
+-        : 'https://docs.astrbot.app/en/faq.html');
++    openExternalLink(locale.value === 'en-US'
++        ? 'https://docs.astrbot.app/en/faq.html'
++        : 'https://docs.astrbot.app/faq.html');
+ };
+ 
+ const resourceItems = computed(() => [
+@@ -688,7 +733,7 @@
+         title: t('core.navigation.github'),
+         subtitle: tm('resources.github.subtitle'),
+         icon: 'mdi-github',
+-        action: () => openExternalLink('https://github.com/AstrBotDevs/AstrBot')
++        action: () => openExternalLink('https://github.com/WaterGodFurina/Astrbot-golang')
+     }
+ ]);
+ 
+@@ -754,7 +799,8 @@
+ 
+     return [
+         createGroup('runtime', ['timezone', 'callback_api_base']),
+-        createGroup('network', ['http_proxy', 'no_proxy', 'pip_install_arg']),
++        createGroup('network', ['http_proxy', 'no_proxy', 'goproxy', 'goflags', 'pypi_index_url', 'pip_install_arg']),
++        createGroup('plugins', ['python_deps_install_mode', 'plugin_idle_timeout_minutes', 'plugin_unload_timeout_minutes']),
+         createGroup('webuiSecurity', [
+             'dashboard.trust_proxy_headers',
+             'dashboard.ssl.enable',
+@@ -788,6 +834,9 @@
+ const networkSystemConfigGroups = computed(() => systemConfigGroups.value.filter((group) => (
+     group.key === 'network'
+ )));
++const pluginsSystemConfigGroups = computed(() => systemConfigGroups.value.filter((group) => (
++    group.key === 'plugins'
++)));
+ const securitySystemConfigGroups = computed(() => systemConfigGroups.value.filter((group) => (
+     group.key === 'webuiSecurity'
+ )));
+@@ -896,6 +945,14 @@
+             return { success: false, requires2fa: true };
+         }
+ 
++        if (res.status === 401) {
++            // 普通鉴权失败（非 TOTP 流程）：清除本地凭证并引导重新登录
++            removeToken();
++            localStorage.removeItem('user');
++            window.location.hash = '/auth/login';
++            return { success: false };
++        }
++
+         if (res.data.status !== 'ok') {
+             showToast(res.data.message || tm('systemConfig.messages.saveFailed'), 'error');
+             return { success: false };
+@@ -1022,6 +1079,11 @@
+ };
+ 
+ const createApiKey = async () => {
++    const name = newApiKeyName.value.trim();
++    if (!name) {
++        showToast(tm('apiKey.messages.nameRequired'), 'warning');
++        return;
++    }
+     const selectedScopeSet = new Set(newApiKeyScopes.value);
+     if (selectedScopeSet.has('config')) {
+         for (const scope of configIncludedScopes) {
+@@ -1050,7 +1112,7 @@
+     apiKeyCreating.value = true;
+     try {
+         const payload = {
+-            name: newApiKeyName.value,
++            name,
+             scopes: selectedScopes
+         };
+         if (newApiKeyExpiresInDays.value !== 'permanent') {
+@@ -1062,6 +1124,10 @@
+             return;
+         }
+         createdApiKeyPlaintext.value = res.data.data?.api_key || '';
++        // 明文 Key 长时间驻留界面有泄露风险，5 分钟后自动清除
++        setTimeout(() => {
++            createdApiKeyPlaintext.value = '';
++        }, 5 * 60 * 1000);
+         newApiKeyName.value = '';
+         newApiKeyExpiresInDays.value = 30;
+         showToast(tm('apiKey.messages.createSuccess'), 'success');
+@@ -1118,6 +1184,10 @@
+     }
+ };
+ 
++const openPluginsPage = () => {
++    router.push('/extension/components');
++};
++
+ const resetThemeColors = () => {
+     primaryColor.value = PurpleTheme.colors.primary;
+     secondaryColor.value = PurpleTheme.colors.secondary;
+@@ -1128,12 +1198,12 @@
+ 
+ onMounted(async () => {
+     await Promise.all([loadApiKeys(), loadSystemConfig()]);
+-    serverClockTimer.value = window.setInterval(() => {
+-        serverClockTickMs.value = performance.now();
+-    }, 1000);
++    startServerClockTicker();
+     const hash = window.location.hash;
+     if (hash.includes('settings-appearance')) {
+         activeSettingsSection.value = 'appearance';
++    } else if (hash.includes('settings-plugins')) {
++        activeSettingsSection.value = 'plugins';
+     } else if (hash.includes('settings-network')) {
+         activeSettingsSection.value = 'network';
+     } else if (hash.includes('settings-security')) {
+@@ -1145,13 +1215,39 @@
+     } else if (hash.includes('settings-resources')) {
+         activeSettingsSection.value = 'resources';
+     }
++    document.addEventListener('visibilitychange', handleVisibilityChange);
+ });
+ 
+-onUnmounted(() => {
++const startServerClockTicker = () => {
++    if (serverClockTimer.value) return;
++    serverClockTimer.value = window.setInterval(() => {
++        serverClockTickMs.value = performance.now();
++    }, 1000);
++};
++
++const stopServerClockTicker = () => {
+     if (serverClockTimer.value) {
+         clearInterval(serverClockTimer.value);
+         serverClockTimer.value = null;
+     }
++};
++
++// 页面不可见时暂停每秒 tick，避免无谓的响应式更新
++const handleVisibilityChange = () => {
++    if (document.hidden) {
++        stopServerClockTicker();
++        return;
++    }
++    if (serverClockAnchorMs.value !== null) {
++        serverClockAnchorMs.value = performance.now();
++        serverClockTickMs.value = serverClockAnchorMs.value;
++    }
++    startServerClockTicker();
++};
++
++onUnmounted(() => {
++    stopServerClockTicker();
++    document.removeEventListener('visibilitychange', handleVisibilityChange);
+     if (systemConfigAutoSaveTimer.value) {
+         clearTimeout(systemConfigAutoSaveTimer.value);
+         systemConfigAutoSaveTimer.value = null;

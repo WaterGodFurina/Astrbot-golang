@@ -39,10 +39,17 @@ var logger = log.GetDefault().WithComponent("Plugin")
 // 比对（曾用 err.Error() == "plugin X not loaded" 与 strings.Contains）。
 var ErrPluginNotLoaded = errors.New("plugin not loaded")
 
-// startTimeout bounds the go-plugin handshake; go-plugin itself does not time out the handshake, so Load enforces one.
-const startTimeout = 15 * time.Second
+// startTimeout bounds the go-plugin handshake; go-plugin itself does not time out the handshake, so Load enforces one. 30s tolerates a slow/loaded host (the Python bridge may spend >15s in dependency_check/bridge_init).
+const startTimeout = 30 * time.Second
 
-// registerTimeout bounds the first Register RPC: Python plugins lazily pip-install missing dependencies during import (single-digit seconds per package), which the 15s handshake budget cannot absorb on a cold venv.
+// startRetryCount / startRetryInterval retry a failed handshake (e.g. the
+// shared Python Runtime) automatically: 3 retries, 5s apart.
+const (
+	startRetryCount    = 3
+	startRetryInterval = 5 * time.Second
+)
+
+// registerTimeout bounds the first Register RPC: Python plugins lazily pip-install missing dependencies during import (single-digit seconds per package), which the 30s handshake budget cannot absorb on a cold venv.
 const registerTimeout = 90 * time.Second
 
 // startInstanceMu serializes startInstance: SDK-side hostPluginID is a process-global that gets clobbered across concurrent Loads, breaking identity isolation between plugins.
@@ -2307,19 +2314,22 @@ func (m *SubprocessManager) startInstance(ctx context.Context, id, binary, langu
 		} else {
 			m.ensurePluginRequirements(ctx, abs)
 		}
-		cmd := exec.Command(env.PythonBin, "-m", "astrbot._bridge.server", abs) // #nosec G204 -- 启动插件进程（插件系统核心）; nosemgrep: go.lang.security.audit.dangerous-exec-command.dangerous-exec-command
-		cmd.Dir = pluginDataRoot
-		cmd.Env = env.Env(abs, m.dataDir)
-		// 宿主能力注入：Python 插件经 HostBridge.has() 查询宿主公开了哪些 平台/能力（ASTRBOT_HOST_CAPABILITIES）。未设置能力（空集）时不注入 变量，插件侧容错为空集。
-		if caps := m.hostCapabilitiesSnapshot(); len(caps) > 0 {
-			cmd.Env = append(cmd.Env, "ASTRBOT_HOST_CAPABILITIES="+strings.Join(caps, ","))
-		}
-		// per-plugin 日志级别：Python 桥启动时经 ASTRBOT_PLUGIN_LOG_LEVEL 设置 root logger 过滤级别（对齐 Python effective = 覆盖 || 全局）。
-		if lvl := m.logLevels.EffectivePluginLogLevel(id); lvl != "" {
-			cmd.Env = append(cmd.Env, "ASTRBOT_PLUGIN_LOG_LEVEL="+lvl)
+		buildCmd := func() *exec.Cmd {
+			cmd := exec.Command(env.PythonBin, "-m", "astrbot._bridge.server", abs) // #nosec G204 -- 启动插件进程（插件系统核心）; nosemgrep: go.lang.security.audit.dangerous-exec-command.dangerous-exec-command
+			cmd.Dir = pluginDataRoot
+			cmd.Env = env.Env(abs, m.dataDir)
+			// 宿主能力注入：Python 插件经 HostBridge.has() 查询宿主公开了哪些 平台/能力（ASTRBOT_HOST_CAPABILITIES）。未设置能力（空集）时不注入 变量，插件侧容错为空集。
+			if caps := m.hostCapabilitiesSnapshot(); len(caps) > 0 {
+				cmd.Env = append(cmd.Env, "ASTRBOT_HOST_CAPABILITIES="+strings.Join(caps, ","))
+			}
+			// per-plugin 日志级别：Python 桥启动时经 ASTRBOT_PLUGIN_LOG_LEVEL 设置 root logger 过滤级别（对齐 Python effective = 覆盖 || 全局）。
+			if lvl := m.logLevels.EffectivePluginLogLevel(id); lvl != "" {
+				cmd.Env = append(cmd.Env, "ASTRBOT_PLUGIN_LOG_LEVEL="+lvl)
+			}
+			return cmd
 		}
 		// Python 插件的 stderr 走 [ASTRBOT] 协议解析器（go-plugin 逐行转发 到 cfg.Stderr）：启动失败时能把 go-plugin 笼统的握手错误提升为 phase 化的清晰错误。Go 插件保持 go-plugin 默认行为（parser=nil）。
-		inst, err := m.dispensePlugin(ctx, id, abs, language, cmd, newAstrbotStartupParser())
+		inst, err := m.dispensePluginRetry(ctx, id, abs, language, buildCmd, newAstrbotStartupParser)
 		if err != nil {
 			return nil, err
 		}
@@ -2331,11 +2341,14 @@ func (m *SubprocessManager) startInstance(ctx context.Context, id, binary, langu
 		return inst, nil
 	}
 
-	cmd := exec.Command(abs) // #nosec G204 -- 启动 Go 插件可执行文件（插件系统核心）; nosemgrep: go.lang.security.audit.dangerous-exec-command.dangerous-exec-command
-	cmd.Dir = pluginDataRoot
+	buildCmd := func() *exec.Cmd {
+		cmd := exec.Command(abs) // #nosec G204 -- 启动 Go 插件可执行文件（插件系统核心）; nosemgrep: go.lang.security.audit.dangerous-exec-command.dangerous-exec-command
+		cmd.Dir = pluginDataRoot
+		return cmd
+	}
 	// Go 插件同样接 stderr 采集器：握手失败（Windows CI 上"Unrecognized remote plugin
 	// message"空尾串）时可回吐子进程真实输出定位根因；无 [ASTRBOT] 协议行时按原文诊断。
-	return m.dispensePlugin(ctx, id, abs, language, cmd, newAstrbotStartupParser())
+	return m.dispensePluginRetry(ctx, id, abs, language, buildCmd, newAstrbotStartupParser)
 }
 
 // loadNativeInstance loads a Go plugin shared library in-process (Native
@@ -2643,6 +2656,32 @@ func (m *SubprocessManager) dispensePlugin(ctx context.Context, id, abs, languag
 		m.setPluginTools(id, meta.Tools)
 	}
 	return inst, nil
+}
+
+// dispensePluginRetry starts an independent plugin process (python-grpc / Go)
+// and retries the handshake+Register up to startRetryCount times, 5s apart.
+// buildCmd must return a fresh exec.Cmd on every attempt: a failed go-plugin
+// client kills its process, so the previous cmd cannot be reused. newParser is
+// invoked per attempt so each failure carries its own stderr diagnostics.
+func (m *SubprocessManager) dispensePluginRetry(ctx context.Context, id, abs, language string, buildCmd func() *exec.Cmd, newParser func() *astrbotStartupParser) (*PluginInstance, error) {
+	var inst *PluginInstance
+	var lastErr error
+	for attempt := 0; attempt <= startRetryCount; attempt++ {
+		if attempt > 0 {
+			logger.I18nWarn("插件 %s 启动失败，%v 后重试 (%d/%d): %v",
+				id, startRetryInterval, attempt, startRetryCount, lastErr)
+			select {
+			case <-ctx.Done():
+				return nil, ctx.Err()
+			case <-time.After(startRetryInterval):
+			}
+		}
+		inst, lastErr = m.dispensePlugin(ctx, id, abs, language, buildCmd(), newParser())
+		if lastErr == nil {
+			return inst, nil
+		}
+	}
+	return nil, lastErr
 }
 
 // wrapStartError 提升 Python 插件启动失败的错误：若 stderr 的 [ASTRBOT] 协议捕获了 STARTUP_ERROR 行，则把 go-plugin 笼统的握手错误替换为 phase 化的清晰错误（原始 go-plugin 错误拼接在后）。没有捕获到 STARTUP_ERROR（或 parser 为 nil，即 Go 插件）时原样返回。

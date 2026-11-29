@@ -211,10 +211,17 @@ type Booter interface {
 	Exec(ctx context.Context, cmd string, args []string, workdir string) (stdout, stderr string, exitCode int, err error)
 	// ListSkills discovers SKILL.md files inside the sandbox's workspace.
 	ListSkills(ctx context.Context) ([]skills.SandboxCacheEntry, error)
-	// ReadFile reads a file from the sandbox workspace.
+	// ReadFile reads a text file from the sandbox workspace.
 	ReadFile(ctx context.Context, path string) (string, error)
-	// WriteFile writes content to a file in the sandbox workspace.
+	// ReadFileBytes reads arbitrary binary content from the sandbox workspace.
+	// Unlike ReadFile, it preserves non-UTF-8 bytes (zip/images).
+	ReadFileBytes(ctx context.Context, path string) ([]byte, error)
+	// WriteFile writes text content to a file in the sandbox workspace.
 	WriteFile(ctx context.Context, path, content string) error
+	// WriteFileBytes writes arbitrary binary content to a file in the sandbox
+	// workspace. Unlike WriteFile (which may travel through text/JSON channels),
+	// this preserves bytes such as zip/images.
+	WriteFileBytes(ctx context.Context, path string, content []byte) error
 }
 
 // blockedCmdPatterns 对齐 Python booters/local.py 的 _BLOCKED_COMMAND_PATTERNS：
@@ -524,29 +531,41 @@ func (b *LocalBooter) ListSkills(ctx context.Context) ([]skills.SandboxCacheEntr
 }
 
 func (b *LocalBooter) ReadFile(ctx context.Context, path string) (string, error) {
+	data, err := b.ReadFileBytes(ctx, path)
+	if err != nil {
+		return "", err
+	}
+	return string(data), nil
+}
+
+func (b *LocalBooter) ReadFileBytes(ctx context.Context, path string) ([]byte, error) {
 	b.mu.Lock()
 	running := b.running
 	b.mu.Unlock()
 	if !running {
-		return "", fmt.Errorf("local sandbox not running")
+		return nil, fmt.Errorf("local sandbox not running")
 	}
 	host, err := b.mapPath(path)
 	if err != nil {
-		return "", err
+		return nil, err
 	}
 	// #nosec G304 -- host is the result of mapPath, which confines reads to the
 	// sandbox workspace root.
 	data, err := os.ReadFile(host)
 	if err != nil {
 		if os.IsNotExist(err) {
-			return "", fmt.Errorf("file not found: %s", path)
+			return nil, fmt.Errorf("file not found: %s", path)
 		}
-		return "", err
+		return nil, err
 	}
-	return string(data), nil
+	return data, nil
 }
 
 func (b *LocalBooter) WriteFile(ctx context.Context, path, content string) error {
+	return b.WriteFileBytes(ctx, path, []byte(content))
+}
+
+func (b *LocalBooter) WriteFileBytes(ctx context.Context, path string, content []byte) error {
 	b.mu.Lock()
 	running := b.running
 	b.mu.Unlock()
@@ -560,7 +579,7 @@ func (b *LocalBooter) WriteFile(ctx context.Context, path, content string) error
 	if err := os.MkdirAll(filepath.Dir(host), 0o750); err != nil {
 		return err
 	}
-	return os.WriteFile(host, []byte(content), 0o600)
+	return os.WriteFile(host, content, 0o600)
 }
 
 // RemoveTree 在本地沙盒根目录内直接删除目录/文件（内部可信操作，绕过面向
@@ -814,15 +833,23 @@ func (b *DockerBooter) ListSkills(ctx context.Context) ([]skills.SandboxCacheEnt
 const maxSandboxFileBytes = 1 << 20
 
 func (b *DockerBooter) ReadFile(ctx context.Context, path string) (string, error) {
+	data, err := b.ReadFileBytes(ctx, path)
+	if err != nil {
+		return "", err
+	}
+	return string(data), nil
+}
+
+func (b *DockerBooter) ReadFileBytes(ctx context.Context, path string) ([]byte, error) {
 	b.mu.Lock()
 	cid := b.containerID
 	b.mu.Unlock()
 	if cid == "" {
-		return "", fmt.Errorf("docker sandbox not running")
+		return nil, fmt.Errorf("docker sandbox not running")
 	}
 	// 容器内先 realpath 归一，再校验仍位于 /workspace 之下（防 ../ 与符号
 	// 链接逃逸），随后用 head -c 限制读取字节数，避免 cat 超大文件灌满宿主
-	// 内存。path 经位置参数传入，避免手工拼接引号。
+	// 内存。path 经位置参数传入，避免手工拼接引号。stdout 保留原始字节。
 	script := `p="$1"; ` +
 		`real=$(realpath -m -- "$p" 2>/dev/null) || exit 3; ` +
 		`case "$real" in ` + SandboxWorkdir + `|` + SandboxWorkdir + `/*) ;; *) echo "path escapes workspace: $real" >&2; exit 4;; esac; ` +
@@ -831,15 +858,19 @@ func (b *DockerBooter) ReadFile(ctx context.Context, path string) (string, error
 	var stdout, stderr strings.Builder
 	code, err := dockerRun(ctx, []string{"exec", "-w", SandboxWorkdir, cid, "sh", "-c", script, "sh", path}, nil, &stdout, &stderr)
 	if err != nil {
-		return "", err
+		return nil, err
 	}
 	if code != 0 {
-		return "", fmt.Errorf("file not found or outside workspace: %s", path)
+		return nil, fmt.Errorf("file not found or outside workspace: %s", path)
 	}
-	return stdout.String(), nil
+	return []byte(stdout.String()), nil
 }
 
 func (b *DockerBooter) WriteFile(ctx context.Context, path, content string) error {
+	return b.WriteFileBytes(ctx, path, []byte(content))
+}
+
+func (b *DockerBooter) WriteFileBytes(ctx context.Context, path string, content []byte) error {
 	b.mu.Lock()
 	cid := b.containerID
 	b.mu.Unlock()
@@ -847,14 +878,15 @@ func (b *DockerBooter) WriteFile(ctx context.Context, path, content string) erro
 		return fmt.Errorf("docker sandbox not running")
 	}
 	// 容器内 realpath 归一后校验仍在 /workspace 下，再 mkdir -p 父目录并
-	// cat 写入（路径经位置参数传入，避免拼接引号）。
+	// cat 写入（路径经位置参数传入，避免拼接引号）。stdin 直接喂原始字节，
+	// 不做字符串/JSON 编码，保证 zip 等二进制不被破坏。
 	script := `p="$1"; ` +
 		`real=$(realpath -m -- "$p" 2>/dev/null) || exit 3; ` +
 		`case "$real" in ` + SandboxWorkdir + `|` + SandboxWorkdir + `/*) ;; *) echo "path escapes workspace: $real" >&2; exit 4;; esac; ` +
 		`mkdir -p -- "$(dirname -- "$real")" || exit 5; ` +
 		`cat > -- "$real"`
 	var stdout, stderr strings.Builder
-	code, err := dockerRun(ctx, []string{"exec", "-i", "-w", SandboxWorkdir, cid, "sh", "-c", script, "sh", path}, strings.NewReader(content), &stdout, &stderr)
+	code, err := dockerRun(ctx, []string{"exec", "-i", "-w", SandboxWorkdir, cid, "sh", "-c", script, "sh", path}, bytes.NewReader(content), &stdout, &stderr)
 	if err != nil {
 		return err
 	}
@@ -1286,6 +1318,26 @@ func (m *Manager) ReadFile(ctx context.Context, sessionID, path string) (string,
 	return content, err
 }
 
+// ReadFileBytes reads arbitrary binary content from the session's sandbox
+// workspace. Binary-safe: the bytes are never decoded as a JSON string field.
+func (m *Manager) ReadFileBytes(ctx context.Context, sessionID, path string) ([]byte, error) {
+	sb, err := m.EnsureSession(ctx, sessionID)
+	if err != nil {
+		return nil, err
+	}
+	sb.mu.Lock()
+	defer sb.mu.Unlock()
+	if !sb.booter.IsRunning() {
+		m.dropSession(sessionID, sb)
+		return nil, fmt.Errorf("sandbox not running (will auto-recreate)")
+	}
+	data, err := sb.booter.ReadFileBytes(ctx, path)
+	if !sb.booter.IsRunning() {
+		m.dropSession(sessionID, sb)
+	}
+	return data, err
+}
+
 // WriteFile writes content to a file in the session's sandbox workspace.
 func (m *Manager) WriteFile(ctx context.Context, sessionID, path, content string) error {
 	sb, err := m.EnsureSession(ctx, sessionID)
@@ -1299,6 +1351,26 @@ func (m *Manager) WriteFile(ctx context.Context, sessionID, path, content string
 		return fmt.Errorf("sandbox not running (will auto-recreate)")
 	}
 	err = sb.booter.WriteFile(ctx, path, content)
+	if !sb.booter.IsRunning() {
+		m.dropSession(sessionID, sb)
+	}
+	return err
+}
+
+// WriteFileBytes writes arbitrary binary content into the session's sandbox
+// workspace. Binary-safe: the bytes are never converted to a string/JSON field.
+func (m *Manager) WriteFileBytes(ctx context.Context, sessionID, path string, content []byte) error {
+	sb, err := m.EnsureSession(ctx, sessionID)
+	if err != nil {
+		return err
+	}
+	sb.mu.Lock()
+	defer sb.mu.Unlock()
+	if !sb.booter.IsRunning() {
+		m.dropSession(sessionID, sb)
+		return fmt.Errorf("sandbox not running (will auto-recreate)")
+	}
+	err = sb.booter.WriteFileBytes(ctx, path, content)
 	if !sb.booter.IsRunning() {
 		m.dropSession(sessionID, sb)
 	}

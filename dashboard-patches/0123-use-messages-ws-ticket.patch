@@ -1,0 +1,19 @@
+--- a/src/composables/useMessages.ts
++++ b/src/composables/useMessages.ts
+@@ -2,6 +2,7 @@
+ import { useI18n } from "@/i18n/composables";
+ import { chatApi, fileApi } from "@/api/v1";
+ import { fetchWithAuth } from "@/api/http";
++import { getToken } from "@/utils/token";
+ import type { Session } from "@/composables/useSessions";
+ 
+ export type TransportMode = "sse" | "websocket";
+@@ -1031,7 +1032,7 @@
+       return existing;
+     }
+ 
+-    const token = localStorage.getItem("token") || "";
++    const token = getToken() || "";
+     const ws = new WebSocket(chatApi.unifiedWebSocketUrl(token));
+     chatWebSockets[sessionId] = ws;
+ 

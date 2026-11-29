@@ -136,19 +136,47 @@ func startSharedProcess(ctx context.Context, m *SubprocessManager) (*sharedRunti
 		return nil, fmt.Errorf("create shared runtime data dir: %w", err)
 	}
 
-	cmd := exec.Command(env.PythonBin, "-m", "astrbot._bridge.shared_runtime") // #nosec G204 -- 启动共享 Runtime（插件系统核心）; nosemgrep: go.lang.security.audit.dangerous-exec-command.dangerous-exec-command
-	cmd.Dir = dataRoot
-	cmd.Env = env.Env(dataRoot, m.dataDir)
-	cmd.Env = append(cmd.Env, sharedRuntimeEnvPlugins+"=[]")
-	if caps := m.hostCapabilitiesSnapshot(); len(caps) > 0 {
-		cmd.Env = append(cmd.Env, "ASTRBOT_HOST_CAPABILITIES="+strings.Join(caps, ","))
+	buildCmd := func() *exec.Cmd {
+		cmd := exec.Command(env.PythonBin, "-m", "astrbot._bridge.shared_runtime") // #nosec G204 -- 启动共享 Runtime（插件系统核心）; nosemgrep: go.lang.security.audit.dangerous-exec-command.dangerous-exec-command
+		cmd.Dir = dataRoot
+		cmd.Env = env.Env(dataRoot, m.dataDir)
+		cmd.Env = append(cmd.Env, sharedRuntimeEnvPlugins+"=[]")
+		if caps := m.hostCapabilitiesSnapshot(); len(caps) > 0 {
+			cmd.Env = append(cmd.Env, "ASTRBOT_HOST_CAPABILITIES="+strings.Join(caps, ","))
+		}
+		return cmd
 	}
 
 	// connKey 用共享连接哨兵：SDK 据此刻的 SetCurrentHostPluginID 把该连接的
 	// 身份标为共享连接，改按请求 plugin_name 解析（pluginsdk.SetSharedPluginResolver）。
-	raw, pc, pid, minp, err := m.dispenseHandshake(ctx, pluginsdk.SharedRuntimeConnKey, dataRoot, "python", cmd, newAstrbotStartupParser())
-	if err != nil {
-		return nil, err
+	// 握手失败（含 30s 超时）自动重试 3 次、间隔 5s；每次重建 exec.Cmd，
+	// 因为失败的 go-plugin Client 已 Kill 掉旧进程，不能复用。
+	var (
+		cmd     *exec.Cmd
+		raw     *goplugin.Client
+		pc      pluginsdk.PluginClient
+		pid     int
+		minp    uint
+		lastErr error
+	)
+	for attempt := 0; attempt <= startRetryCount; attempt++ {
+		if attempt > 0 {
+			logger.I18nWarn("共享 Python Runtime 启动失败，%v 后重试 (%d/%d): %v",
+				startRetryInterval, attempt, startRetryCount, lastErr)
+			select {
+			case <-ctx.Done():
+				return nil, ctx.Err()
+			case <-time.After(startRetryInterval):
+			}
+		}
+		cmd = buildCmd()
+		raw, pc, pid, minp, lastErr = m.dispenseHandshake(ctx, pluginsdk.SharedRuntimeConnKey, dataRoot, "python", cmd, newAstrbotStartupParser())
+		if lastErr == nil {
+			break
+		}
+	}
+	if lastErr != nil {
+		return nil, lastErr
 	}
 	rt := &sharedRuntime{
 		mgr:     m,

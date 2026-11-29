@@ -12,7 +12,7 @@ on:
         required: false
         default: ''
       python_version:
-        description: 'AstrBot（Python）源版本号（跟随的 Python 版本，留空 = 4.27.4）'
+        description: 'AstrBot（Python）源版本号（留空 = 读取 dashboard-patches/UPSTREAM 的 ref，保持前后端版本一致）'
         required: false
         default: ''
   push:
@@ -88,7 +88,13 @@ jobs:
       - name: 读取 AstrBot（Python）源版本
         id: pymeta
         run: |
-          ver="${PYTHON_VERSION:-4.28.2}"
+          # 单一来源：dashboard-patches/UPSTREAM 的 ref（如 v4.29.4），
+          # 保证编译进二进制的 PythonVersion 与前端官方基线一致。
+          ver="${PYTHON_VERSION:-}"
+          if [ -z "$ver" ] && [ -f dashboard-patches/UPSTREAM ]; then
+            ver=$(sed -n 's/^ref=v//p' dashboard-patches/UPSTREAM | head -n1)
+          fi
+          ver="${ver:-4.29.4}"
           echo "python_version=${ver}" >> "$GITHUB_OUTPUT"
           echo "AstrBot Python 源版本: ${ver}"
         env:
@@ -147,10 +153,36 @@ jobs:
           echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
           echo "go_version=${{ steps.gomod.outputs.go_version }}" >> "$GITHUB_OUTPUT"
 
+  # ── 前端：官方 AstrBot dashboard + Go 补丁，产物供各平台 go build 嵌入 ──
+  dashboard:
+    name: Dashboard
+    needs: [release-meta, update-go-sum]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          ref: ${{ needs.release-meta.outputs.ref }}
+
+      - name: 设置 Node（pnpm 由 corepack 提供）
+        uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+
+      - name: 构建前端（官方 dashboard + dashboard-patches）
+        run: sh scripts/dashboard/build.sh
+
+      - name: 上传前端 dist
+        uses: actions/upload-artifact@v4
+        with:
+          name: dashboard-dist
+          path: internal/dashboard/web/dist/**
+          if-no-files-found: error
+
   # ── 多平台原生构建矩阵（镜像 cosmic-native）──
   astrbot-native:
     name: AstrBot ${{ matrix.resource }}
-    needs: [release-meta, update-go-sum]
+    needs: [release-meta, update-go-sum, dashboard]
     permissions:
       contents: write
     runs-on: ${{ matrix.runner }}
@@ -175,6 +207,16 @@ jobs:
         uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
           ref: ${{ needs.release-meta.outputs.ref }}
+
+      - name: 清理旧前端产物
+        shell: bash
+        run: rm -rf internal/dashboard/web/dist
+
+      - name: 下载前端产物（dashboard-dist）
+        uses: actions/download-artifact@v4
+        with:
+          name: dashboard-dist
+          path: internal/dashboard/web/dist
 
       - name: 设置 Go 版本（自动跟随 go.mod）
         uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6

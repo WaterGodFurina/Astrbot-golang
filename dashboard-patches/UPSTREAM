@@ -1,0 +1,4 @@
+# Upstream AstrBot frontend that the Go dashboard is based on.
+# Keep this pinned; bump it deliberately together with dashboard-patches/*.patch.
+repo=AstrBotDevs/AstrBot
+ref=v4.29.4

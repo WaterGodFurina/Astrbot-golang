@@ -1,0 +1,1697 @@
+{
+  "en-US/features/auth.json": {
+    "setup": {
+      "validation": {
+        "initialPasswordRequired": "Enter the initial password generated at startup"
+      },
+      "initialPassword": "Initial password (see startup console)"
+    }
+  },
+  "en-US/features/chat.json": {
+    "input": {
+      "fileTooLarge": "File {name} exceeds the 4GB limit and was skipped"
+    }
+  },
+  "en-US/features/command.json": {
+    "type": {
+      "sleep": "Sleep Policy"
+    },
+    "status": {
+      "pluginInactive": "Enable the plugin first"
+    },
+    "messages": {
+      "operationFailed": "Operation failed"
+    },
+    "sleep": {
+      "globalMinutesLabel": "Default idle minutes for new plugins",
+      "globalMinutesDesc": "New plugin default idle time",
+      "globalMinutesHint": "Used only as the default idle threshold for newly installed plugins; 0 = resident by default, does not override individually configured plugins.",
+      "columnPlugin": "Plugin",
+      "columnLanguage": "Plugin Language",
+      "columnAllow": "Allow sleep",
+      "columnMinutes": "Idle time (min)",
+      "columnWake": "Wake-up mode",
+      "wakeCommandOnly": "Plugin commands & tools wake up",
+      "wakeHookAndCommand": "Plugin commands, tools & filter handlers wake up",
+      "commandOnlyRisk": "With plugin-commands-and-tools wake-up, the plugin process is terminated while asleep; it won't actively receive passive messages/events, and hooks won't wake it up",
+      "columnRisk": "Risk",
+      "residentLabel": "Resident",
+      "noPlugins": "No enabled plugins",
+      "globalSaved": "New-plugin default idle time saved",
+      "pluginSaved": "Plugin sleep policy updated",
+      "intro": "Configure idle auto-sleep per plugin: when enabled, an idle plugin process is reclaimed after the configured minutes to free memory, and is lazily woken on next use (transparent). Resident (off) by default.",
+      "columnRuntime": "Runtime",
+      "runtimeGrpc": "Subprocess (gRPC)",
+      "runtimeNative": "In-process (Native)",
+      "runtimeNativeHint": "Native loads the plugin as an in-process dynamic library (.so/.dll): higher performance, but a crash may affect the host, and it does not support sleep, reload, or hot-update—a restart is required.",
+      "runtimeOnlyGo": "Go plugins only",
+      "runtimeSaved": "Plugin runtime updated (restart to take effect)",
+      "runtimeSwitchTitle": "Switch to Native runtime?",
+      "runtimeSwitchConfirm": "Continue & switch",
+      "runtimeRestartNote": "After changing the runtime, a rebuild and restart of AstrBot are required for it to take effect.",
+      "runtimeCancel": "Cancel",
+      "runtimePythonGrpc": "Separate process",
+      "runtimePythonShared": "Shared process (recommended)",
+      "runtimePythonIsolated": "Separate process",
+      "runtimePythonIsolatedState": "Isolated",
+      "runtimePythonRecovery": "Recovery evaluation",
+      "runtimePythonCurrentShared": "Running in shared process",
+      "runtimePythonCurrentGrpc": "Running in separate process"
+    }
+  },
+  "en-US/features/config-metadata.json": {
+    "ai_group": {
+      "others": {
+        "provider_settings": {
+          "image_compress_enabled": {
+            "description": "Enable image compression",
+            "hint": "Enabled by default. Images are resized or converted as needed before being sent to multimodal models; compliant JPEG/PNG images are sent unchanged, and animations become a preview grid."
+          },
+          "image_compress_options": {
+            "quality": {
+              "description": "JPEG quality",
+              "hint": "JPEG output quality from 1 to 100. Higher values preserve more detail but produce larger files."
+            }
+          }
+        }
+      }
+    },
+    "platform_group": {
+      "general": {
+        "admins_id": {
+          "description": "Administrator IDs"
+        },
+        "t2i": {
+          "description": "Text-to-image output",
+          "hint": "When enabled, the bot renders outgoing text messages as images before sending."
+        },
+        "t2i_word_threshold": {
+          "description": "Text-to-image word threshold",
+          "hint": "Messages whose length reaches this threshold are converted to images. Default 150."
+        }
+      },
+      "whitelist": {
+        "description": "Whitelist",
+        "platform_settings": {
+          "enable_id_white_list": {
+            "description": "Enable Whitelist",
+            "hint": "When enabled, only sessions in the whitelist will be responded to. If the whitelist is empty, the whitelist is disabled and all IDs are allowed."
+          },
+          "id_whitelist": {
+            "description": "Whitelist ID List",
+            "hint": "Use /sid to get IDs. If the list is empty, it means whitelist is disabled (all IDs are in the whitelist)."
+          },
+          "id_whitelist_log": {
+            "description": "Output Logs",
+            "hint": "When enabled, INFO level logs will be output when a message doesn't pass the whitelist."
+          },
+          "wl_ignore_admin_on_group": {
+            "description": "Administrator Group Messages Bypass ID Whitelist"
+          },
+          "wl_ignore_admin_on_friend": {
+            "description": "Administrator Private Messages Bypass ID Whitelist"
+          }
+        }
+      },
+      "t2i": {
+        "description": "Text-to-Image",
+        "t2i": {
+          "description": "Text-to-Image Output"
+        },
+        "t2i_word_threshold": {
+          "description": "Text-to-Image Word Count Threshold"
+        }
+      }
+    },
+    "system_group": {
+      "system": {
+        "t2i_strategy": {
+          "description": "Text-to-Image Strategy",
+          "hint": "Text-to-image strategy. `remote` uses a remote HTML-based rendering service, `local` uses PIL for local rendering. When using local, place a TTF font named 'font.ttf' in the data/ directory to customize the font."
+        },
+        "t2i_endpoint": {
+          "description": "Text-to-Image Service API Endpoint",
+          "hint": "Uses AstrBot API service when empty"
+        },
+        "t2i_template": {
+          "description": "Text-to-Image Custom Template",
+          "hint": "When enabled, you can customize HTML templates for text-to-image rendering."
+        },
+        "t2i_active_template": {
+          "description": "Currently Active Text-to-Image Rendering Template",
+          "hint": "This value is maintained by the text-to-image template management page."
+        },
+        "trace_log_enable": {
+          "description": "Enable Trace File Logging",
+          "hint": "Write trace events to a separate file (does not change console output)."
+        },
+        "trace_log_path": {
+          "description": "Trace Log File Path",
+          "hint": "Relative paths are resolved under the data directory, e.g. logs/astrbot.trace.log; absolute paths are supported."
+        },
+        "trace_log_max_mb": {
+          "description": "Trace Log Max Size (MB)",
+          "hint": "Rotate when exceeding this size; default 20MB."
+        },
+        "goproxy": {
+          "description": "Go Module Proxy URL",
+          "hint": "Go module proxy (GOPROXY) used when compiling Go plugins. Defaults to https://goproxy.cn,direct; separate multiple proxies with commas."
+        },
+        "goflags": {
+          "description": "Additional Go Compile Flags",
+          "hint": "Additional flags (GOFLAGS) passed to the Go toolchain when compiling Go plugins, e.g. -mod=mod. Leave empty for none."
+        },
+        "python_deps_install_mode": {
+          "description": "Python Dependency Install Mode",
+          "hint": "How Python plugin dependencies are installed: lazy (core deps only, installed on demand at runtime) or full (pre-install all host dependencies). When empty, a dialog asks on first install."
+        },
+        "plugin_idle_timeout_minutes": {
+          "description": "Plugin Idle Observation (minutes)",
+          "hint": "A plugin with no activity for this many minutes enters IDLE (logical idle, memory not freed); 0 = do not observe separately. Used as the default for newly installed plugins."
+        },
+        "plugin_unload_timeout_minutes": {
+          "description": "Plugin Cold-unload Timeout (minutes)",
+          "hint": "A plugin idle longer than this is unloaded (process reclaimed to free memory) and woken on the next trigger; 0 = built-in default (10 min). Used as the default threshold when enabling sleep for newly installed plugins."
+        }
+      }
+    }
+  },
+  "en-US/features/console.json": {
+    "goInstall": {
+      "button": "Install pip Package",
+      "dialogTitle": "Install Pip Package",
+      "packageLabel": "*Package name, e.g. llmtuner",
+      "mirrorLabel": "Force PyPI repository URL (optional)",
+      "mirrorHint": "Force PyPI repository URL > Config item `PyPI Repository Address`",
+      "installButton": "Install",
+      "installSuccess": "Installation successful.",
+      "installFailed": "Installation failed.",
+      "requestFailed": "Request failed."
+    }
+  },
+  "en-US/features/cron.json": {
+    "messages": {
+      "deleteConfirm": "Delete task {name}? This cannot be undone."
+    }
+  },
+  "en-US/features/extension.json": {
+    "detail": {
+      "handlerGroups": {
+        "sleep": "Sleep Policy"
+      },
+      "info": {
+        "pluginLanguage": "Plugin Language",
+        "pluginRuntime": "Runtime",
+        "runtimeGrpc": "Subprocess (gRPC)",
+        "runtimeNative": "In-process (Native)"
+      }
+    },
+    "market": {
+      "defaultSourceHint": "Built-in market (default)",
+      "sourceTypeHint": "Choose the plugin type of this source: Golang sources list Go plugins (compatibility checked against the Go version); Python sources list Python plugins (checked against the tracked Python version). This affects the install method (direct zip download vs git clone) and version compatibility checks."
+    },
+    "dialogs": {
+      "install": {
+        "preparing": "Preparing installation…"
+      },
+      "risk_warning": {
+        "message": "Potential risks detected in the plugin source. Please confirm to continue"
+      },
+      "native_runtime": {
+        "title": "Native runtime risk warning",
+        "message": "Native mode loads the plugin into the AstrBot-Go host process with no process-level isolation. A plugin crash or memory issue may affect the host; updating, disabling or uninstalling may require restarting AstrBot.",
+        "bullet1": "Native plugins run inside the AstrBot host process and cannot be unloaded independently like gRPC plugins.",
+        "bullet2": "Updating/disabling a Native plugin fully takes effect only after restarting AstrBot (a loaded shared library cannot be unloaded).",
+        "bullet3": "A serious error in a Native plugin may affect the AstrBot host process.",
+        "bullet4": "Native plugins do not support idle-unload (cannot be killed/woken).",
+        "hint": "Choosing Native means you understand the risks above and accept the impact of the plugin's quality.",
+        "installLabel": "Install as Native runtime (loaded into host process, no isolation)",
+        "installHint": "Default is gRPC (isolated subprocess). Native is faster and uses less memory, but has no isolation and needs a restart to update/uninstall.",
+        "confirm": "I understand, use Native"
+      },
+      "c_compiler": {
+        "message": "No usable C compiler detected. Choose a system compiler or download zig cc automatically",
+        "title": "C Compiler",
+        "choose_gcc_hint": "A system GCC was detected. You can use the system GCC or download zig cc automatically",
+        "choose_clang_hint": "A system Clang was detected. You can use the system Clang or download zig cc automatically",
+        "download_hint": "No usable C compiler detected. Confirm whether to download and install zig cc automatically",
+        "cancel": "Cancel",
+        "use_gcc": "Use system GCC",
+        "use_clang": "Use system Clang",
+        "download": "Download zig cc",
+        "mirrorLabel": "zig cc download mirror",
+        "mirrorHint": "Mirror used to download zig cc (default: Huawei Cloud → official ziglang.org)."
+      },
+      "go_sdk": {
+        "message": "No usable Go toolchain/SDK detected. Confirm whether to download the Go toolchain automatically",
+        "title": "Go Toolchain Missing",
+        "android_hint": "On Android, run the following command to install Go:",
+        "copy": "Copy",
+        "download_hint": "No usable Go toolchain/SDK detected. Confirm whether to download the Go toolchain automatically",
+        "mirrorLabel": "Select a download mirror:",
+        "installed": "Installed",
+        "cancel": "Cancel",
+        "download": "Download"
+      },
+      "python_runtime": {
+        "message": "Failed to prepare the Python runtime. Confirm whether to download CPython automatically",
+        "title": "Python Runtime Missing",
+        "android_hint": "On Android, run the following command to install Python:",
+        "copy": "Copy",
+        "download_hint": "Failed to prepare the Python runtime. Confirm whether to download CPython automatically",
+        "primaryLabel": "Primary address:",
+        "mirrorLabel": "Select a download mirror:",
+        "installed": "Installed",
+        "cancel": "Cancel",
+        "download": "Download"
+      },
+      "depsMode": {
+        "title": "Choose Python Dependency Install Mode",
+        "desc": "Full install pre-installs all host dependencies (about 3-5 minutes); install on demand only installs core dependencies and automatically installs missing packages at runtime. You can change this anytime in Settings - Plugins.",
+        "lazyLabel": "Install on demand (recommended)",
+        "fullLabel": "Full install",
+        "hint": "Your choice will be saved to the system config (python_deps_install_mode).",
+        "cancel": "Cancel"
+      },
+      "runtime_preference": {
+        "title": "Choose Runtime",
+        "hint": "Plugin language detected. Choose how this plugin runs.",
+        "goGrpc": "gRPC (separate subprocess)",
+        "goGrpcDesc": "Pros: runs in its own process, crashes don't affect the host; supports idle sleep, reload and hot update; process memory is reclaimed by the OS.\nCons: an extra IPC layer per call, slightly slower than Native.",
+        "goNative": "Native (in-process .so/.dll)",
+        "goNativeDesc": "Pros: loaded in-process (.so/.dll), higher performance and lower memory.\nCons: no process isolation, a crash may affect the host; update/disable/uninstall requires restarting AstrBot; no idle sleep.",
+        "pythonShared": "Shared process (recommended)",
+        "pythonSharedDesc": "Pros: multiple plugins share one Python process/interpreter/SDK/deps, significantly lower resident memory.\nCons: no process isolation; interpreter-level state (sys.modules / C extensions) cannot be isolated; the system auto-isolates it to a separate process on failure.",
+        "pythonGrpc": "Separate process",
+        "pythonGrpcDesc": "Pros: one dedicated Python process, process-level isolation (good for plugins using special C extensions, polluting globals, or dependency conflicts).\nCons: one interpreter/SDK per plugin, higher memory usage.",
+        "cancel": "Cancel",
+        "confirm": "OK"
+      },
+      "native_rebuild": {
+        "title": "Recompiling Native plugin",
+        "hint": "A shared-library load failure usually means the prebuilt plugin is ABI-incompatible after a host Go version upgrade. The recompile runs in the background without blocking use and reloads automatically when done. If it keeps failing, reinstall the plugin from the WebUI.",
+        "ok": "Got it"
+      }
+    },
+    "messages": {
+      "nativeReloadNotice": "Reloading a Native plugin only re-registers commands and filters; it does not reload the Native dynamic library. Restart the entire AstrBot process to fully restart the plugin.",
+      "nativeUpdateNotice": "Native plugin updated. The new version takes full effect after restarting AstrBot.",
+      "nativeToggleNotice": "Native plugin disabled/enabled. The dynamic library remains in the main process; a full removal requires restarting AstrBot.",
+      "pkgCommandCopied": "Command copied, please run it in the terminal",
+      "pkgCommandCopyFailed": "Copy failed, please copy the command manually"
+    },
+    "adminList": {
+      "manage": "Manage Plugin Admins",
+      "hint": "Authorize specific plugins to manage other plugins (install/uninstall/enable/disable). Unauthorized plugins can only manage themselves. Leave empty for no admin plugins.",
+      "label": "Plugin names (comma-separated)",
+      "placeholder": "astrbot_plugin_xxx_python, astrbot_plugin_yyy_go",
+      "example": "Plugin name format: name_language (e.g. astrbot_plugin_box_python). Takes effect after plugin restart.",
+      "save": "Save",
+      "cancel": "Cancel",
+      "saved": "Plugin admin list saved"
+    }
+  },
+  "en-US/features/provider.json": {
+    "providers": {
+      "tabs": {
+        "agentRunner": "Agent Runner"
+      }
+    },
+    "dialogs": {
+      "addProvider": {
+        "tabs": {
+          "agentRunner": "Agent Runner"
+        }
+      }
+    },
+    "models": {
+      "manualDialogAddButton": "Add"
+    },
+    "agentRunnerDialog": {
+      "title": "Test the Agent Runner on the \"Config File\" page",
+      "description": "Agent Runner tests are done on the \"Config File\" page.",
+      "step1": "Open the corresponding config file.",
+      "step2": "Find the Agent Runner section, change the runner and click Save.",
+      "step3": "Click the 💬 chat button in the bottom-right corner to test.",
+      "applyHint": "For the bot to use this Agent Runner, you also need to change it in the config.",
+      "ok": "OK",
+      "go": "Go there"
+    }
+  },
+  "en-US/features/session-management.json": {
+    "batchOperations": {
+      "selectSessions": "Select sessions",
+      "searchSessions": "Search sessions...",
+      "selectAll": "Select all",
+      "clearAll": "Clear"
+    }
+  },
+  "en-US/features/settings.json": {
+    "sections": {
+      "plugins": {
+        "title": "Plugins"
+      }
+    },
+    "plugins": {
+      "sleep": {
+        "title": "Sleep & Unload",
+        "subtitle": "Configure idle sleep, wake mode, and runtime per plugin.",
+        "button": "Open plugin page"
+      }
+    },
+    "systemConfig": {
+      "groups": {
+        "plugins": {
+          "title": "Python Dependency Install",
+          "subtitle": "How Python plugin dependencies are installed (on demand / full preinstall)."
+        }
+      }
+    },
+    "apiKey": {
+      "messages": {
+        "nameRequired": "Please enter a key name"
+      }
+    }
+  },
+  "en-US/features/stats.json": {
+    "messageOverview": {
+      "subtitle": "Robot message statistics"
+    },
+    "messageTrend": {
+      "subtitle": "{range}, aggregated by hour"
+    },
+    "platformRanking": {
+      "subtitle": "{range}, sorted by aggregated message volume"
+    },
+    "modelCalls": {
+      "subtitle": "Model call statistics"
+    },
+    "modelTrend": {
+      "subtitle": "Token trend for model calls"
+    },
+    "modelRanking": {
+      "subtitle": "Ranked by model call tokens"
+    },
+    "sessionRanking": {
+      "subtitle": "Sessions ranked by token usage"
+    }
+  },
+  "en-US/features/tool-use.json": {
+    "messages": {
+      "testSuccess": "MCP server test passed ({count} tools)"
+    }
+  },
+  "en-US/core/header.json": {
+    "updateDialog": {
+      "switchProxy": {
+        "title": "Switch to version ",
+        "hint": "Choose whether to download through a proxy. This is recommended when the GitHub download is slow."
+      }
+    },
+    "logout": "Log out"
+  },
+  "en-US/core/shared.json": {
+    "form": {
+      "rootFolder": "All personas"
+    }
+  },
+  "ja-JP/features/auth.json": {
+    "setup": {
+      "validation": {
+        "initialPasswordRequired": "起動時に生成された初期パスワードを入力してください"
+      },
+      "initialPassword": "初期パスワード（起動コンソールを参照）"
+    }
+  },
+  "ja-JP/features/chat.json": {
+    "input": {
+      "fileTooLarge": "ファイル {name} は 4GB の上限を超えているため、スキップしました"
+    }
+  },
+  "ja-JP/features/command.json": {
+    "type": {
+      "sleep": "スリープポリシー"
+    },
+    "status": {
+      "pluginInactive": "先にプラグインを有効化してください"
+    },
+    "messages": {
+      "operationFailed": "操作に失敗しました"
+    },
+    "sleep": {
+      "globalMinutesLabel": "新規プラグインの既定スリープ（分）",
+      "globalMinutesDesc": "新規プラグインの既定スリープ時間",
+      "globalMinutesHint": "新規インストールしたプラグインの既定アイドルしきい値としてのみ使用されます。0 = 既定で常駐となり、個別に設定済みのプラグインは上書きしません。",
+      "columnPlugin": "プラグイン",
+      "columnLanguage": "プラグイン言語",
+      "columnAllow": "スリープを許可",
+      "columnMinutes": "アイドル時間（分）",
+      "columnWake": "復帰方式",
+      "wakeCommandOnly": "プラグインコマンドとツールで復帰",
+      "wakeHookAndCommand": "プラグインコマンド、ツール、フィルターで復帰",
+      "commandOnlyRisk": "「プラグインコマンドとツールで復帰」を選択すると、スリープ後にプロセスが終了され、スリープ中はパッシブメッセージ/イベントを主動的に受信せず、フックでは復帰しません",
+      "columnRisk": "リスク",
+      "residentLabel": "常駐",
+      "noPlugins": "有効なプラグインがありません",
+      "globalSaved": "新規プラグインの既定スリープ時間を保存しました",
+      "pluginSaved": "プラグインのスリープポリシーを更新しました",
+      "intro": "プラグインごとにアイドル自動スリープを個別に設定します。有効にすると、プラグインのプロセスが設定した分数に達した時点で回収されてメモリが解放され、次回のトリガー時に自動で復帰します（透過的に復元）。既定は常駐（無効）です。",
+      "columnRuntime": "実行方式",
+      "runtimeGrpc": "サブプロセス（gRPC）",
+      "runtimeNative": "プロセス内（Native）",
+      "runtimeNativeHint": "Native 実行方式はプラグインをプロセス内の動的ライブラリ（.so/.dll）として読み込みます。性能は高いですが、クラッシュするとホストに影響する可能性があり、スリープ、再読み込み、ホットアップデートに対応していません。有効化には再起動が必要です。",
+      "runtimeOnlyGo": "Go プラグインのみ",
+      "runtimeSaved": "プラグインの実行方式を更新しました（再起動で有効）",
+      "runtimeSwitchTitle": "Native 実行方式に切り替えますか？",
+      "runtimeSwitchConfirm": "続行して切り替える",
+      "runtimeRestartNote": "実行方式の変更後は、再ビルドと AstrBot の再起動が必要です。",
+      "runtimeCancel": "キャンセル",
+      "runtimePythonGrpc": "独立プロセス",
+      "runtimePythonShared": "共有プロセス（推奨）",
+      "runtimePythonIsolated": "独立プロセス",
+      "runtimePythonIsolatedState": "分離済み",
+      "runtimePythonRecovery": "復旧評価中",
+      "runtimePythonCurrentShared": "共有プロセスで実行中",
+      "runtimePythonCurrentGrpc": "独立プロセスで実行中"
+    }
+  },
+  "ja-JP/features/config-metadata.json": {
+    "platform_group": {
+      "general": {
+        "t2i": {
+          "description": "テキストを画像で出力",
+          "hint": "有効にすると、ボットが送信するテキストメッセージを画像にレンダリングして送信します。"
+        },
+        "t2i_word_threshold": {
+          "description": "テキスト画像化の文字数しきい値",
+          "hint": "メッセージの文字数がこのしきい値に達すると画像に変換されます。既定は 150。"
+        }
+      }
+    },
+    "system_group": {
+      "system": {
+        "goproxy": {
+          "description": "Go モジュールプロキシアドレス",
+          "hint": "Go プラグインのコンパイル時に使用する Go モジュールプロキシ（GOPROXY）。デフォルトは https://goproxy.cn,direct です。複数のプロキシはカンマで区切ります。"
+        },
+        "goflags": {
+          "description": "Go コンパイルの追加引数",
+          "hint": "Go プラグインのコンパイル時に Go ツールチェーンへ渡す追加引数（GOFLAGS）。例: -mod=mod。空欄の場合は追加しません。"
+        },
+        "python_deps_install_mode": {
+          "description": "Python 依存関係のインストールモード",
+          "hint": "Python プラグインの依存関係のインストール方法: lazy（コア依存のみ、実行時にオンデマンドで追加）または full（ホスト依存を一括で事前インストール）。空欄の場合、初回インストール時にダイアログで確認します。"
+        },
+        "plugin_idle_timeout_minutes": {
+          "description": "プラグインのアイドル観察時間（分）",
+          "hint": "この分数以上アクティビティがないプラグインは IDLE（論理的なアイドル、メモリは未解放）に遷移します。0 = 個別観察しない。新規プラグインの既定値として使用。"
+        },
+        "plugin_unload_timeout_minutes": {
+          "description": "プラグインのコールドアンロード時間（分）",
+          "hint": "この分数以上アイドル状態が続くとプロセスを回収してメモリを解放し、次回トリガーで自動復帰します。0 = 組み込み既定（10 分）。新規プラグインでスリープを有効にした際の既定しきい値。"
+        }
+      }
+    }
+  },
+  "ja-JP/features/console.json": {
+    "goInstall": {
+      "button": "pip ライブラリをインストール",
+      "dialogTitle": "Pip ライブラリをインストール",
+      "packageLabel": "*ライブラリ名（例: llmtuner）",
+      "mirrorLabel": "PyPI リポジトリを強制指定（任意）",
+      "mirrorHint": "強制 PyPI リポジトリ URL > 設定項目「PyPI リポジトリアドレス」",
+      "installButton": "インストール",
+      "installSuccess": "インストールに成功しました。",
+      "installFailed": "インストールに失敗しました。",
+      "requestFailed": "リクエストに失敗しました。"
+    }
+  },
+  "ja-JP/features/cron.json": {
+    "messages": {
+      "deleteConfirm": "タスク {name} を削除してもよろしいですか？この操作は元に戻せません。"
+    }
+  },
+  "ja-JP/features/extension.json": {
+    "detail": {
+      "handlerGroups": {
+        "sleep": "スリープポリシー"
+      },
+      "info": {
+        "pluginLanguage": "プラグイン言語",
+        "pluginRuntime": "実行方式",
+        "runtimeGrpc": "サブプロセス（gRPC）",
+        "runtimeNative": "プロセス内（Native）"
+      }
+    },
+    "market": {
+      "defaultSourceHint": "内蔵マーケット（既定）",
+      "sourceTypeHint": "ソースのプラグイン種別を選択します。Golang ソースは Go プラグインを収録し（Go バージョンで互換性を判定）、Python ソースは Python プラグインを収録します（対応する Python バージョンで判定）。種別はインストール方式（zip 直リンク / git clone）とバージョン互換性の判定に影響します。"
+    },
+    "dialogs": {
+      "install": {
+        "preparing": "インストールを準備中…"
+      },
+      "risk_warning": {
+        "message": "プラグインのソースコードに潜在的なリスクが検出されました。確認してから続行してください"
+      },
+      "native_runtime": {
+        "title": "Native 実行方式のリスク警告",
+        "message": "Native モードはプラグインを AstrBot-Go メインプロセスに読み込み、プロセスレベルの分離を行いません。プラグインのクラッシュやメモリ問題がメインプロセスに影響する可能性があり、プラグインの更新、無効化、アンインストールには AstrBot の再起動が必要になることがあります。",
+        "bullet1": "Native プラグインは AstrBot メインプロセス内で動作するため、gRPC プラグインのように単独でアンロードできません。",
+        "bullet2": "Native プラグインの更新/無効化は、AstrBot を再起動しないと完全には反映されません（動的ライブラリは一度読み込まれるとアンロードできません）。",
+        "bullet3": "Native プラグインで重大なエラーが発生すると、AstrBot メインプロセスに影響する可能性があります。",
+        "bullet4": "Native プラグインはアイドルスリープに対応していません（kill/復帰ができません）。",
+        "hint": "Native を選択すると、上記のリスクを理解し、プラグインの品質による影響を自ら負担することに同意したものとみなされます。",
+        "installLabel": "Native 実行方式でインストール（メインプロセスに読み込み、プロセス分離なし）",
+        "installHint": "既定は gRPC（独立したサブプロセス）。Native はより高速でメモリも節約できますが、分離がなく、更新/アンインストールには再起動が必要です。",
+        "confirm": "理解しました。Native を使用します"
+      },
+      "c_compiler": {
+        "message": "利用可能な C コンパイラーが検出されませんでした。システムコンパイラーを選択するか、zig cc を自動ダウンロードする必要があります",
+        "title": "C コンパイラー",
+        "choose_gcc_hint": "システムに GCC がインストールされていることを検出しました。システム GCC を使用するか、zig cc を自動ダウンロードするかを選択できます",
+        "choose_clang_hint": "システムに Clang がインストールされていることを検出しました。システム Clang を使用するか、zig cc を自動ダウンロードするかを選択できます",
+        "download_hint": "利用可能な C コンパイラーが検出されませんでした。zig cc を自動ダウンロードしてインストールするか確認する必要があります",
+        "cancel": "キャンセル",
+        "use_gcc": "システム GCC を使用",
+        "use_clang": "システム Clang を使用",
+        "download": "zig cc をダウンロード",
+        "mirrorLabel": "zig cc ダウンロードミラー",
+        "mirrorHint": "zig cc のダウンロードに使用するミラー（既定：Huawei Cloud → 公式 ziglang.org）。"
+      },
+      "go_sdk": {
+        "message": "利用可能な Go ツールチェーン/SDK が検出されませんでした。Go ツールチェーンを自動ダウンロードするか確認する必要があります",
+        "title": "Go ツールチェーンが見つかりません",
+        "android_hint": "Android では次のコマンドを実行して Go をインストールしてください：",
+        "copy": "コピー",
+        "download_hint": "利用可能な Go ツールチェーン/SDK が検出されませんでした。Go ツールチェーンを自動ダウンロードするか確認する必要があります",
+        "mirrorLabel": "ダウンロードミラーを選択：",
+        "installed": "インストール済み",
+        "cancel": "キャンセル",
+        "download": "自動ダウンロード"
+      },
+      "python_runtime": {
+        "message": "Python ランタイムを準備できませんでした。CPython を自動ダウンロードするか確認する必要があります",
+        "title": "Python ランタイムが見つかりません",
+        "android_hint": "Android では次のコマンドを実行して Python をインストールしてください：",
+        "copy": "コピー",
+        "download_hint": "Python ランタイムを準備できませんでした。CPython を自動ダウンロードするか確認する必要があります",
+        "primaryLabel": "メインアドレス：",
+        "mirrorLabel": "ダウンロードミラーを選択：",
+        "installed": "インストール済み",
+        "cancel": "キャンセル",
+        "download": "自動ダウンロード"
+      },
+      "depsMode": {
+        "title": "Python 依存パッケージのインストール方式を選択",
+        "desc": "完全インストールではすべてのホスト依存パッケージを事前インストールします（約 3〜5 分）。オンデマンドインストールではコア依存のみをインストールし、実行時に不足するパッケージを自動で補います。後からでも 設定-プラグイン で変更できます。",
+        "lazyLabel": "オンデマンドインストール（推奨）",
+        "fullLabel": "完全インストール",
+        "hint": "選択すると、この設定はシステム設定（python_deps_install_mode）に保存されます。",
+        "cancel": "キャンセル"
+      },
+      "runtime_preference": {
+        "title": "実行方式を選択",
+        "hint": "プラグインの言語を検出しました。実行方式を選択してください。",
+        "goGrpc": "gRPC（独立サブプロセス）",
+        "goGrpcDesc": "利点：独立プロセスで動作し、クラッシュしてもホストに影響しません。アイドルスリープ・再読み込み・ホットアップデートに対応。プロセスのメモリは OS が回収。\n欠点：呼び出しごとに IPC が増え、Native よりやや遅い。",
+        "goNative": "Native（プロセス内ダイナミックライブラリ）",
+        "goNativeDesc": "利点：プロセス内に読み込み（.so/.dll）、高性能・省メモリ。\n欠点：プロセス分離なし。クラッシュがホストに影響する可能性。更新/無効化/アンインストールには AstrBot の再起動が必要。アイドルスリープ不可。",
+        "pythonShared": "共有プロセス（推奨）",
+        "pythonSharedDesc": "利点：複数プラグインで 1 つの Python プロセス/インタプリタ/SDK を共有し、常駐メモリを大幅削減。\n欠点：プロセス分離なし。sys.modules / C 拡張などのインタプリタ状態は分離不可。障害時はシステムが自動で独立プロセスへ分離。",
+        "pythonGrpc": "独立プロセス",
+        "pythonGrpcDesc": "利点：専用の Python プロセスで実行し、プロセス分離（特殊な C 拡張・グローバル汚染・依存関係の競合に適する）。\n欠点：プラグインごとにインタプリタ/SDK が必要で、メモリ消費が増える。",
+        "cancel": "キャンセル",
+        "confirm": "確定"
+      },
+      "native_rebuild": {
+        "title": "Native プラグインを再コンパイル中",
+        "hint": "共有ライブラリの読み込み失敗は、ホストの Go バージョン更新後に旧プラグインが ABI 非互換になった場合がほとんどです。再コンパイルはバックグラウンドで実行され、利用を妨げません。完了後は自動的に再読み込みされます。解決しない場合は WebUI で再インストールしてください。",
+        "ok": "了解"
+      }
+    },
+    "messages": {
+      "nativeReloadNotice": "Native プラグインの再読み込みは、コマンドやフィルターなどの機能の再登録のみに対応しており、Native 動的ライブラリは再読み込みしません。プラグイン機能を完全に再起動するには、AstrBot プロセス全体を再起動してください。",
+      "nativeUpdateNotice": "Native プラグインを更新しました。新バージョンは AstrBot の再起動後に完全に反映されます。",
+      "nativeToggleNotice": "Native プラグインを無効化/有効化しました。動的ライブラリはメインプロセス内に残っているため、完全に削除するには AstrBot の再起動が必要です。",
+      "pkgCommandCopied": "コマンドをコピーしました。ターミナルで実行してください",
+      "pkgCommandCopyFailed": "コピーに失敗しました。手動でコマンドをコピーしてください"
+    },
+    "adminList": {
+      "manage": "プラグイン権限を管理",
+      "hint": "指定したプラグインに他のプラグインを管理する権限（インストール/アンインストール/起動停止）を付与します。権限のないプラグインは自身のみを操作できます。空欄の場合は管理プラグインなしになります。",
+      "label": "プラグイン登録名（カンマ区切り）",
+      "placeholder": "astrbot_plugin_xxx_python, astrbot_plugin_yyy_go",
+      "example": "プラグイン登録名の形式：プラグイン名_言語（例: astrbot_plugin_box_python）。プラグインの再起動後に有効になります。",
+      "save": "保存",
+      "cancel": "キャンセル",
+      "saved": "プラグイン権限リストを保存しました"
+    }
+  },
+  "ja-JP/features/provider.json": {
+    "providers": {
+      "tabs": {
+        "agentRunner": "エージェントランナー"
+      }
+    },
+    "dialogs": {
+      "addProvider": {
+        "tabs": {
+          "agentRunner": "エージェントランナー"
+        }
+      }
+    },
+    "models": {
+      "manualDialogAddButton": "追加"
+    },
+    "agentRunnerDialog": {
+      "title": "「設定ファイル」ページでエージェントランナーをテストしてください",
+      "description": "エージェントランナーのテストは「設定ファイル」ページで行ってください。",
+      "step1": "該当する設定ファイルを見つけて開きます。",
+      "step2": "エージェント実行方式の項目を見つけ、ランナーを変更して保存をクリックします。",
+      "step3": "右下の 💬 チャットボタンをクリックしてテストします。",
+      "applyHint": "ボットにこのエージェントランナーを適用するには、エージェントランナーも変更する必要があります。",
+      "ok": "OK",
+      "go": "移動する"
+    }
+  },
+  "ja-JP/features/session-management.json": {
+    "batchOperations": {
+      "selectSessions": "セッションを選択",
+      "searchSessions": "セッションを検索...",
+      "selectAll": "すべて選択",
+      "clearAll": "クリア"
+    }
+  },
+  "ja-JP/features/settings.json": {
+    "sections": {
+      "plugins": {
+        "title": "プラグイン"
+      }
+    },
+    "plugins": {
+      "sleep": {
+        "title": "スリープとアンロード",
+        "subtitle": "プラグインごとにアイドルスリープ、復帰方式、実行方式を設定します。",
+        "button": "プラグインページを開く"
+      }
+    },
+    "systemConfig": {
+      "groups": {
+        "plugins": {
+          "title": "Python 依存パッケージのインストール",
+          "subtitle": "Python プラグインの依存パッケージのインストール方法（オンデマンド / 一括事前インストール）。"
+        }
+      }
+    },
+    "apiKey": {
+      "messages": {
+        "nameRequired": "キー名を入力してください"
+      }
+    }
+  },
+  "ja-JP/features/stats.json": {
+    "messageOverview": {
+      "subtitle": "ボットメッセージデータの統計"
+    },
+    "messageTrend": {
+      "subtitle": "{range} の時間別集計"
+    },
+    "platformRanking": {
+      "subtitle": "{range} の集計メッセージ総量順"
+    },
+    "modelCalls": {
+      "subtitle": "モデル呼び出しデータの統計"
+    },
+    "modelTrend": {
+      "subtitle": "モデル呼び出しトークン（Tokens）の推移統計"
+    },
+    "modelRanking": {
+      "subtitle": "モデル呼び出しトークン（Tokens）のランキング"
+    },
+    "sessionRanking": {
+      "subtitle": "トークン（Tokens）使用量が最大のセッションランキング"
+    }
+  },
+  "ja-JP/features/tool-use.json": {
+    "messages": {
+      "testSuccess": "MCP サーバーのテストに成功しました（{count} 個のツール）"
+    }
+  },
+  "ru-RU/features/auth.json": {
+    "setup": {
+      "validation": {
+        "initialPasswordRequired": "Введите начальный пароль, сгенерированный при запуске"
+      },
+      "initialPassword": "Начальный пароль (см. консоль запуска)"
+    }
+  },
+  "ru-RU/features/chat.json": {
+    "input": {
+      "fileTooLarge": "Файл {name} превышает лимит 4 ГБ и был пропущен"
+    }
+  },
+  "ru-RU/features/command.json": {
+    "type": {
+      "sleep": "Политика сна"
+    },
+    "status": {
+      "pluginInactive": "Сначала включите плагин"
+    },
+    "messages": {
+      "operationFailed": "Операция не удалась"
+    },
+    "sleep": {
+      "globalMinutesLabel": "Время простоя по умолчанию для новых плагинов (мин)",
+      "globalMinutesDesc": "Время простоя по умолчанию для новых плагинов",
+      "globalMinutesHint": "Используется только как порог простоя по умолчанию для вновь установленных плагинов; 0 = резидент по умолчанию, не переопределяет отдельно настроенные плагины.",
+      "columnPlugin": "Плагин",
+      "columnLanguage": "Язык плагина",
+      "columnAllow": "Разрешить сон",
+      "columnMinutes": "Время простоя (мин)",
+      "columnWake": "Режим пробуждения",
+      "wakeCommandOnly": "Команды плагина и инструменты",
+      "wakeHookAndCommand": "Команды плагина, инструменты и фильтры",
+      "commandOnlyRisk": "При пробуждении только командами и инструментами процесс плагина завершается во время сна; пассивные сообщения/события не получаются, а хуки не пробуждают",
+      "columnRisk": "Риск",
+      "residentLabel": "Резидент",
+      "noPlugins": "Нет включенных плагинов",
+      "globalSaved": "Время простоя по умолчанию для новых плагинов сохранено",
+      "pluginSaved": "Политика сна плагина обновлена",
+      "intro": "Настройка автоматического сна для каждого плагина: после включения неактивный процесс плагина освобождается по истечении заданных минут, а при следующем вызове автоматически пробуждается (незаметно). По умолчанию — резидентный (выключено).",
+      "columnRuntime": "Способ запуска",
+      "runtimeGrpc": "Подпроцесс (gRPC)",
+      "runtimeNative": "В процессе (Native)",
+      "runtimeNativeHint": "Native загружает плагин как динамическую библиотеку в процессе (.so/.dll): выше производительность, но сбой может затронуть хост; сон, перезагрузка и горячее обновление не поддерживаются — требуется перезапуск.",
+      "runtimeOnlyGo": "Только Go-плагины",
+      "runtimeSaved": "Способ запуска плагина обновлён (требуется перезапуск)",
+      "runtimeSwitchTitle": "Переключить на Native?",
+      "runtimeSwitchConfirm": "Продолжить и переключить",
+      "runtimeRestartNote": "После смены способа запуска требуется пересборка и перезапуск AstrBot.",
+      "runtimeCancel": "Отмена",
+      "runtimePythonGrpc": "Отдельный процесс",
+      "runtimePythonShared": "Общий процесс (рекомендуется)",
+      "runtimePythonIsolated": "Отдельный процесс",
+      "runtimePythonIsolatedState": "Изолирован",
+      "runtimePythonRecovery": "Оценка восстановления",
+      "runtimePythonCurrentShared": "В общем процессе",
+      "runtimePythonCurrentGrpc": "В отдельном процессе"
+    }
+  },
+  "ru-RU/features/config-metadata.json": {
+    "ai_group": {
+      "agent_runner": {
+        "provider_settings": {
+          "agent_runner_type": {
+            "description": "Запуск (Runner)",
+            "labels": [
+              "Встроенный агент",
+              "Dify",
+              "Coze",
+              "Приложение Alibaba Cloud Bailian",
+              "DeerFlow"
+            ]
+          },
+          "coze_agent_runner_provider_id": {
+            "description": "ID провайдера Coze Agent Runner"
+          },
+          "dify_agent_runner_provider_id": {
+            "description": "ID провайдера Dify Agent Runner"
+          },
+          "dashscope_agent_runner_provider_id": {
+            "description": "ID провайдера Alibaba Cloud Bailian"
+          },
+          "deerflow_agent_runner_provider_id": {
+            "description": "ID провайдера DeerFlow Agent Runner"
+          }
+        }
+      },
+      "ai": {
+        "provider_settings": {
+          "default_provider_id": {
+            "description": "Модель чата",
+            "hint": "Если пусто, используется первая доступная модель"
+          },
+          "fallback_chat_models": {
+            "description": "Резервные модели чата",
+            "hint": "Если текущая модель недоступна, запрос будет перенаправлен на эти модели по порядку."
+          },
+          "request_max_retries": {
+            "description": "Максимум повторов запроса",
+            "hint": "Максимальное число попыток для одного запроса модели при повторяемых ошибках."
+          }
+        }
+      },
+      "persona": {
+        "provider_settings": {
+          "default_personality": {
+            "description": "Персонаж по умолчанию"
+          }
+        }
+      },
+      "others": {
+        "provider_settings": {
+          "image_compress_enabled": {
+            "description": "Включить сжатие изображений",
+            "hint": "Включено по умолчанию. Перед отправкой мультимодальным моделям изображения при необходимости сжимаются или преобразуются; корректные JPEG/PNG отправляются без изменений, анимации собираются в сетку предпросмотра."
+          },
+          "image_compress_options": {
+            "quality": {
+              "description": "Качество JPEG",
+              "hint": "Качество JPEG от 1 до 100. Более высокие значения сохраняют больше деталей, но увеличивают размер файла."
+            }
+          },
+          "llm_safety_mode": {
+            "description": "Безопасный режим",
+            "hint": "Добавляет защитные фильтры к ответам модели."
+          },
+          "safety_mode_strategy": {
+            "description": "Стратегия безопасного режима",
+            "hint": "Как применять защитные фильтры."
+          }
+        }
+      }
+    },
+    "platform_group": {
+      "platform": {
+        "kook_bot_nickname": {
+          "description": "Никнейм бота",
+          "type": "string",
+          "hint": "Сообщения от пользователя с таким никнеймом будут игнорироваться."
+        }
+      },
+      "general": {
+        "admins_id": {
+          "description": "ID администраторов"
+        },
+        "t2i": {
+          "description": "Вывод «текст в изображение»",
+          "hint": "Если включено, исходящие текстовые сообщения бота рендерятся в изображения перед отправкой."
+        },
+        "t2i_word_threshold": {
+          "description": "Порог символов для «текст в изображение»",
+          "hint": "Сообщения, длина которых достигает порога, преобразуются в изображения. По умолчанию 150."
+        }
+      },
+      "whitelist": {
+        "description": "Белый список",
+        "platform_settings": {
+          "enable_id_white_list": {
+            "description": "Включить белый список",
+            "hint": "Бот будет отвечать только в разрешенных сессиях."
+          },
+          "id_whitelist": {
+            "description": "Список разрешенных ID",
+            "hint": "Используйте /sid для получения ID."
+          },
+          "id_whitelist_log": {
+            "description": "Выводить логи",
+            "hint": "Логировать попытки доступа от пользователей не из белого списка."
+          },
+          "wl_ignore_admin_on_group": {
+            "description": "Администраторы в группах обходят белый список"
+          },
+          "wl_ignore_admin_on_friend": {
+            "description": "Администраторы в ЛС обходят белый список"
+          }
+        }
+      },
+      "t2i": {
+        "description": "Текст в изображение",
+        "t2i": {
+          "description": "Вывод текста картинкой"
+        },
+        "t2i_word_threshold": {
+          "description": "Порог количества слов для перевода в картинку"
+        }
+      }
+    },
+    "system_group": {
+      "system": {
+        "t2i_strategy": {
+          "description": "Стратегия текст-в-изображение",
+          "hint": "Стратегия текст-в-изображение. `remote` — удаленный рендеринг, `local` — библиотека PIL. Для локального режима положите font.ttf в data/."
+        },
+        "t2i_endpoint": {
+          "description": "Эндпоинт API сервиса текст-в-изображение",
+          "hint": "Использовать API AstrBot, если пусто"
+        },
+        "t2i_template": {
+          "description": "Пользовательский шаблон текст-в-изображение",
+          "hint": "Если включено, можно использовать свои HTML-шаблоны."
+        },
+        "t2i_active_template": {
+          "description": "Текущий активный шаблон рендеринга",
+          "hint": "Значение управляется на странице шаблонов."
+        },
+        "trace_log_enable": {
+          "description": "Включить логирование трассировки",
+          "hint": "Записывать трассировку в отдельный файл."
+        },
+        "trace_log_path": {
+          "description": "Путь к файлу логов трассировки",
+          "hint": "Относительные пути определяются относительно директории данных, например, logs/astrbot.trace.log; абсолютные пути также поддерживаются."
+        },
+        "trace_log_max_mb": {
+          "description": "Макс. размер файла логов трассировки (МБ)",
+          "hint": "Ротация при достижении размера. По умолчанию 20МБ."
+        },
+        "goproxy": {
+          "description": "Адрес прокси Go-модулей",
+          "hint": "Прокси Go-модулей (GOPROXY) для компиляции Go-плагинов. По умолчанию https://goproxy.cn,direct; несколько прокси разделяются запятой."
+        },
+        "goflags": {
+          "description": "Дополнительные параметры сборки Go",
+          "hint": "Дополнительные параметры (GOFLAGS), передаваемые инструментарию Go при сборке Go-плагинов, например -mod=mod. Пусто = не добавлять."
+        },
+        "python_deps_install_mode": {
+          "description": "Режим установки Python-зависимостей",
+          "hint": "Способ установки зависимостей Python-плагинов: lazy (только основные, догрузка по требованию) или full (полная предустановка всех зависимостей хоста). Пусто = при первой установке спросит диалог."
+        },
+        "plugin_idle_timeout_minutes": {
+          "description": "Время наблюдения простоя плагина (мин)",
+          "hint": "Плагин без активности дольше указанного числа минут переходит в IDLE (логический простой, память не освобождается); 0 = не наблюдать отдельно. Значение по умолчанию для новых плагинов."
+        },
+        "plugin_unload_timeout_minutes": {
+          "description": "Таймаут холодной выгрузки плагина (мин)",
+          "hint": "Плагин, простаивающий дольше этого времени, выгружается (процесс освобождается) и пробуждается по следующему триггеру; 0 = встроенное значение по умолчанию (10 мин). Порог по умолчанию при включении сна для новых плагинов."
+        }
+      }
+    }
+  },
+  "ru-RU/features/console.json": {
+    "goInstall": {
+      "button": "Установить pip-пакет",
+      "dialogTitle": "Установка Pip-пакета",
+      "packageLabel": "*Имя пакета, например: llmtuner",
+      "mirrorLabel": "Использовать зеркало PyPI (опционально)",
+      "mirrorHint": "Приоритет зеркала PyPI > настройки «Зеркало репозитория PyPI»",
+      "installButton": "Установить",
+      "installSuccess": "Установка выполнена успешно.",
+      "installFailed": "Ошибка установки.",
+      "requestFailed": "Ошибка запроса."
+    }
+  },
+  "ru-RU/features/cron.json": {
+    "messages": {
+      "deleteConfirm": "Удалить задачу {name}? Это действие необратимо."
+    }
+  },
+  "ru-RU/features/extension.json": {
+    "buttons": {
+      "openWebui": "Открыть UI плагина"
+    },
+    "detail": {
+      "handlerGroups": {
+        "sleep": "Политика сна"
+      },
+      "info": {
+        "pluginLanguage": "Язык плагина",
+        "pluginRuntime": "Способ запуска",
+        "runtimeGrpc": "Подпроцесс (gRPC)",
+        "runtimeNative": "В процессе (Native)"
+      }
+    },
+    "market": {
+      "defaultSourceHint": "Встроенный рынок (по умолчанию)",
+      "sourceTypeHint": "Выберите тип плагинов источника: источники Golang содержат плагины Go (совместимость проверяется по версии Go); источники Python содержат плагины Python (проверка по отслеживаемой версии Python). Тип влияет на способ установки (прямая загрузка zip или git clone) и проверку совместимости версий."
+    },
+    "dialogs": {
+      "install": {
+        "preparing": "Подготовка установки…"
+      },
+      "c_compiler": {
+        "message": "Не найден доступный C-компилятор. Выберите системный компилятор или загрузите zig cc автоматически",
+        "title": "C-компилятор",
+        "choose_gcc_hint": "Обнаружен системный GCC. Вы можете использовать системный GCC или автоматически загрузить zig cc",
+        "choose_clang_hint": "Обнаружен системный Clang. Вы можете использовать системный Clang или автоматически загрузить zig cc",
+        "download_hint": "Не найден доступный C-компилятор. Подтвердите автоматическую загрузку и установку zig cc",
+        "cancel": "Отмена",
+        "use_gcc": "Использовать системный GCC",
+        "use_clang": "Использовать системный Clang",
+        "download": "Загрузить zig cc",
+        "mirrorLabel": "Зеркало загрузки zig cc",
+        "mirrorHint": "Зеркало для загрузки zig cc (по умолчанию: Huawei Cloud → официальный ziglang.org)."
+      },
+      "go_sdk": {
+        "message": "Не найден доступный набор инструментов Go/SDK. Подтвердите автоматическую загрузку инструментария Go",
+        "title": "Инструментарий Go не найден",
+        "android_hint": "На Android выполните следующую команду для установки Go:",
+        "copy": "Копировать",
+        "download_hint": "Не найден доступный набор инструментов Go/SDK. Подтвердите автоматическую загрузку инструментария Go",
+        "mirrorLabel": "Выберите зеркало загрузки:",
+        "installed": "Установлено",
+        "cancel": "Отмена",
+        "download": "Загрузить"
+      },
+      "python_runtime": {
+        "message": "Не удалось подготовить среду Python. Подтвердите автоматическую загрузку CPython",
+        "title": "Среда Python не найдена",
+        "android_hint": "На Android выполните следующую команду для установки Python:",
+        "copy": "Копировать",
+        "download_hint": "Не удалось подготовить среду Python. Подтвердите автоматическую загрузку CPython",
+        "primaryLabel": "Основной адрес:",
+        "mirrorLabel": "Выберите зеркало загрузки:",
+        "installed": "Установлено",
+        "cancel": "Отмена",
+        "download": "Загрузить"
+      },
+      "depsMode": {
+        "title": "Выберите способ установки зависимостей Python",
+        "desc": "Полная установка предустанавливает все зависимости хоста (около 3-5 минут); установка по требованию ставит только ключевые зависимости и автоматически докачивает недостающие пакеты во время работы. Изменить можно в любой момент в «Настройки - Сеть».",
+        "lazyLabel": "Установка по требованию (рекомендуется)",
+        "fullLabel": "Полная установка",
+        "hint": "Выбор будет сохранён в системной конфигурации (python_deps_install_mode).",
+        "cancel": "Отмена"
+      },
+      "risk_warning": {
+        "message": "В исходном коде плагина обнаружены потенциальные риски. Подтвердите, чтобы продолжить"
+      },
+      "native_runtime": {
+        "title": "Предупреждение о риске режима Native",
+        "message": "Режим Native загружает плагин в основной процесс AstrBot-Go без изоляции на уровне процесса. Сбой плагина или проблема с памятью может повлиять на хост; обновление, отключение или удаление может потребовать перезапуска AstrBot.",
+        "bullet1": "Плагины Native работают внутри процесса AstrBot и не могут быть выгружены независимо, как плагины gRPC.",
+        "bullet2": "Обновление/отключение плагина Native полностью вступает в силу только после перезапуска AstrBot (загруженную библиотеку нельзя выгрузить).",
+        "bullet3": "Серьёзная ошибка в плагине Native может повлиять на основной процесс AstrBot.",
+        "bullet4": "Плагины Native не поддерживают спящий режим (idle-unload).",
+        "hint": "Выбор Native означает, что вы понимаете указанные риски и принимаете последствия качества плагина.",
+        "installLabel": "Установить как Native (загрузка в процесс хоста, без изоляции)",
+        "installHint": "По умолчанию gRPC (изолированный подпроцесс). Native быстрее и экономнее, но без изоляции и требует перезапуска для обновления/удаления.",
+        "confirm": "Понятно, использовать Native"
+      },
+      "runtime_preference": {
+        "title": "Выбор режима запуска",
+        "hint": "Язык плагина определён. Выберите, как запускать плагин.",
+        "goGrpc": "gRPC (отдельный процесс)",
+        "goGrpcDesc": "Плюсы: собственный процесс, сбой не влияет на хост; поддержка сна, перезагрузки и горячего обновления; память освобождается ОС.\nМинусы: лишний слой IPC, чуть медленнее Native.",
+        "goNative": "Native (встроенная библиотека)",
+        "goNativeDesc": "Плюсы: загрузка в процесс (.so/.dll), выше производительность и меньше памяти.\nМинусы: нет изоляции процессов, сбой может затронуть хост; обновление/отключение/удаление требует перезапуска AstrBot; нет сна простоя.",
+        "pythonShared": "Общий процесс (рекомендуется)",
+        "pythonSharedDesc": "Плюсы: несколько плагинов делят один Python-процесс/интерпретатор/SDK, существенно меньше памяти.\nМинусы: нет изоляции процессов; состояние интерпретатора (sys.modules / C-расширения) не изолируется; при сбое система автоматически переносит в отдельный процесс.",
+        "pythonGrpc": "Отдельный процесс",
+        "pythonGrpcDesc": "Плюсы: отдельный Python-процесс, изоляция процессов (для плагинов с особыми C-расширениями, глобальным состоянием или конфликтами зависимостей).\nМинусы: интерпретатор/SDK на каждый плагин, больше памяти.",
+        "cancel": "Отмена",
+        "confirm": "ОК"
+      },
+      "native_rebuild": {
+        "title": "Перекомпиляция Native-плагина",
+        "hint": "Ошибка загрузки разделяемой библиотеки обычно означает, что предкомпилированный плагин несовместим по ABI после обновления версии Go на хосте. Перекомпиляция идёт в фоне и не блокирует работу; по завершении плагин загрузится автоматически. Если не помогает — переустановите плагин через WebUI.",
+        "ok": "Понятно"
+      }
+    },
+    "messages": {
+      "nativeReloadNotice": "Перезагрузка Native-плагина лишь повторно регистрирует команды и фильтры; динамическая библиотека Native не перезагружается. Для полного перезапуска плагина перезапустите процесс AstrBot.",
+      "nativeUpdateNotice": "Native-плагин обновлён. Новая версия вступит в силу после перезапуска AstrBot.",
+      "nativeToggleNotice": "Native-плагин отключён/включён. Динамическая библиотека остаётся в основном процессе; для полного удаления требуется перезапуск AstrBot.",
+      "pluginPageNotFound": "Страница плагина не найдена",
+      "pluginPageLoadFailed": "Не удалось загрузить страницу плагина",
+      "pkgCommandCopied": "Команда скопирована, выполните её в терминале",
+      "pkgCommandCopyFailed": "Не удалось скопировать, скопируйте команду вручную"
+    },
+    "adminList": {
+      "manage": "Администраторы плагинов",
+      "hint": "Авторизуйте плагины для управления другими плагинами (установка/удаление/включение/отключение). Неавторизованные плагины могут управлять только собой. Пусто — нет плагинов-администраторов.",
+      "label": "Имена плагинов (через запятую)",
+      "placeholder": "astrbot_plugin_xxx_python, astrbot_plugin_yyy_go",
+      "example": "Формат имени: имя_язык (например, astrbot_plugin_box_python). Применяется после перезапуска плагина.",
+      "save": "Сохранить",
+      "cancel": "Отмена",
+      "saved": "Список плагинов-администраторов сохранён"
+    }
+  },
+  "ru-RU/features/provider.json": {
+    "providers": {
+      "tabs": {
+        "agentRunner": "Агенты"
+      }
+    },
+    "dialogs": {
+      "addProvider": {
+        "tabs": {
+          "agentRunner": "Агенты"
+        }
+      }
+    },
+    "models": {
+      "manualDialogAddButton": "Добавить"
+    },
+    "agentRunnerDialog": {
+      "title": "Тестируйте Agent Runner на странице «Файлы конфигурации»",
+      "description": "Тестирование Agent Runner выполняется на странице «Файлы конфигурации».",
+      "step1": "Найдите и откройте нужный файл конфигурации.",
+      "step2": "Найдите раздел Agent Runner, измените исполнителя и нажмите «Сохранить».",
+      "step3": "Нажмите кнопку чата 💬 в правом нижнем углу, чтобы протестировать.",
+      "applyHint": "Чтобы бот применял этот Agent Runner, вам также нужно изменить его в конфигурации.",
+      "ok": "Хорошо",
+      "go": "Перейти"
+    }
+  },
+  "ru-RU/features/session-management.json": {
+    "batchOperations": {
+      "clearAll": "Очистить",
+      "searchSessions": "Поиск сессий...",
+      "selectAll": "Выбрать все",
+      "selectSessions": "Выбрать сессии"
+    }
+  },
+  "ru-RU/features/settings.json": {
+    "sections": {
+      "plugins": {
+        "title": "Плагины"
+      }
+    },
+    "plugins": {
+      "sleep": {
+        "title": "Сон и выгрузка",
+        "subtitle": "Настройка сна простоя, способа пробуждения и режима запуска для каждого плагина.",
+        "button": "Открыть страницу плагинов"
+      }
+    },
+    "systemConfig": {
+      "groups": {
+        "plugins": {
+          "title": "Установка Python-зависимостей",
+          "subtitle": "Способ установки зависимостей Python-плагинов (по требованию / полная предустановка)."
+        },
+        "t2iRendering": {
+          "title": "Текст в изображение",
+          "subtitle": "Стратегия, endpoint и пользовательские шаблоны для рендеринга."
+        }
+      }
+    },
+    "network": {
+      "proxySelector": {
+        "useProxy": "Включить",
+        "available": "Доступен"
+      }
+    },
+    "sidebar": {
+      "title": "Боковая панель",
+      "customize": {
+        "title": "Настройка меню",
+        "subtitle": "Перетаскивайте элементы, чтобы изменить их порядок или скрыть в группе «Дополнительно». Настройки сохраняются локально в браузере.",
+        "reset": "Сбросить порядок",
+        "mainItems": "Основные разделы",
+        "moreItems": "Дополнительно"
+      }
+    },
+    "apiKey": {
+      "messages": {
+        "nameRequired": "Укажите название ключа"
+      }
+    }
+  },
+  "ru-RU/features/stats.json": {
+    "messageOverview": {
+      "subtitle": "Статистика сообщений бота"
+    },
+    "messageTrend": {
+      "subtitle": "{range}, агрегация по часам"
+    },
+    "platformRanking": {
+      "subtitle": "{range}, сортировка по общему числу сообщений"
+    },
+    "modelCalls": {
+      "subtitle": "Статистика вызовов моделей"
+    },
+    "modelTrend": {
+      "subtitle": "Динамика токенов вызовов моделей"
+    },
+    "modelRanking": {
+      "subtitle": "Рейтинг по токенам вызовов моделей"
+    },
+    "sessionRanking": {
+      "subtitle": "Сессии с наибольшим расходом токенов"
+    }
+  },
+  "ru-RU/features/tool-use.json": {
+    "dialogs": {
+      "syncProvider": {
+        "title": "Синхронизация MCP",
+        "subtitle": "Загрузка конфигурации MCP-серверов от провайдера",
+        "steps": {
+          "selectProvider": "Шаг 1: Провайдер",
+          "configureAuth": "Шаг 2: Авторизация",
+          "syncServers": "Шаг 3: Синхронизация"
+        },
+        "providers": {
+          "modelscope": "ModelScope",
+          "description": "ModelScope — это сообщество моделей с открытым исходным кодом, предоставляющее различные MCP-сервера для AI-сервисов"
+        },
+        "fields": {
+          "provider": "Выберите провайдера",
+          "accessToken": "Токен доступа",
+          "tokenRequired": "Токен обязателен",
+          "tokenHint": "Введите ваш токен доступа ModelScope"
+        },
+        "buttons": {
+          "cancel": "Отмена",
+          "previous": "Назад",
+          "next": "Далее",
+          "sync": "Начать",
+          "getToken": "Получить токен"
+        },
+        "status": {
+          "selectProvider": "Пожалуйста, выберите провайдера MCP-серверов",
+          "enterToken": "Введите токен для продолжения",
+          "readyToSync": "Готов к синхронизации"
+        },
+        "messages": {
+          "syncSuccess": "MCP-сервера успешно синхронизированы!",
+          "syncError": "Ошибка синхронизации: {error}",
+          "tokenHelp": "Как получить токен ModelScope? Нажмите кнопку справа для инструкции"
+        }
+      }
+    },
+    "messages": {
+      "testSuccess": "Тест MCP-сервера пройден ({count} инструментов)"
+    }
+  },
+  "ru-RU/core/header.json": {
+    "logout": "Выйти"
+  },
+  "ru-RU/core/navigation.json": {
+    "pluginWebui": "Страницы плагинов"
+  },
+  "ru-RU/core/shared.json": {
+    "form": {
+      "rootFolder": "Все персоны"
+    }
+  },
+  "zh-CN/features/auth.json": {
+    "setup": {
+      "validation": {
+        "initialPasswordRequired": "请输入启动时生成的初始密码"
+      },
+      "initialPassword": "初始密码（见启动控制台）"
+    }
+  },
+  "zh-CN/features/chat.json": {
+    "input": {
+      "fileTooLarge": "文件 {name} 超过 4GB 上限，已跳过"
+    }
+  },
+  "zh-CN/features/command.json": {
+    "type": {
+      "sleep": "休眠策略"
+    },
+    "status": {
+      "pluginInactive": "请先启用插件"
+    },
+    "messages": {
+      "operationFailed": "操作失败"
+    },
+    "sleep": {
+      "globalMinutesLabel": "新装插件默认休眠（分钟）",
+      "globalMinutesDesc": "新装插件默认休眠时间",
+      "globalMinutesHint": "仅作为新安装插件的默认闲置阈值；0 = 默认常驻，不覆盖已单独配置的插件。",
+      "columnPlugin": "插件",
+      "columnLanguage": "插件语言",
+      "columnAllow": "允许休眠",
+      "columnMinutes": "闲置时间（分钟）",
+      "columnWake": "唤醒方式",
+      "wakeCommandOnly": "插件指令和工具唤醒",
+      "wakeHookAndCommand": "插件指令、工具和过滤器唤醒",
+      "commandOnlyRisk": "选择插件指令和工具唤醒时，休眠后其进程被终止，睡眠期间仅不会主动接收被动消息/事件，钩子不会唤醒",
+      "columnRisk": "风险",
+      "residentLabel": "常驻",
+      "noPlugins": "暂无已启用的插件",
+      "globalSaved": "已保存新装插件默认休眠时间",
+      "pluginSaved": "插件休眠策略已更新",
+      "intro": "为每个插件单独配置闲置自动休眠：开启后，插件进程在闲置达到设定分钟数时被回收以释放内存，下次触发时自动唤醒（无感恢复）。默认常驻（不开启）。",
+      "columnRuntime": "运行方式",
+      "runtimeGrpc": "子进程（gRPC）",
+      "runtimeNative": "进程内（Native）",
+      "runtimeNativeHint": "Native 运行方式将插件作为进程内动态库加载（.so/.dll），性能更高但崩溃可能影响宿主，且不支持休眠、重载与热更新，需重启生效。",
+      "runtimeOnlyGo": "仅 Go 插件",
+      "runtimeSaved": "插件运行方式已更新（需重启生效）",
+      "runtimeSwitchTitle": "切换到 Native 运行方式？",
+      "runtimeSwitchConfirm": "继续并切换",
+      "runtimeRestartNote": "运行方式变更后需重新构建并重启 AstrBot 才能生效。",
+      "runtimeCancel": "取消",
+      "runtimePythonGrpc": "独立进程",
+      "runtimePythonShared": "共享进程（推荐）",
+      "runtimePythonIsolated": "独立进程",
+      "runtimePythonIsolatedState": "已隔离",
+      "runtimePythonRecovery": "恢复评估中",
+      "runtimePythonCurrentShared": "运行于共享进程",
+      "runtimePythonCurrentGrpc": "独立进程运行中"
+    }
+  },
+  "zh-CN/features/config-metadata.json": {
+    "ai_group": {
+      "others": {
+        "provider_settings": {
+          "image_compress_enabled": {
+            "description": "启用图片压缩",
+            "hint": "默认开启。发送给多模态模型前按需压缩转换图片：合规的 JPEG/PNG 原样发送，动图生成拼图预览。"
+          },
+          "image_compress_options": {
+            "quality": {
+              "description": "JPEG 质量",
+              "hint": "JPEG 输出质量，范围为 1-100。值越高，画质越好，文件也越大。"
+            }
+          }
+        }
+      }
+    },
+    "platform_group": {
+      "general": {
+        "admins_id": {
+          "description": "管理员 ID"
+        },
+        "t2i": {
+          "description": "文本转图像输出",
+          "hint": "启用后，机器人发送的文本消息将渲染为图片后再发送。"
+        },
+        "t2i_word_threshold": {
+          "description": "文本转图像字数阈值",
+          "hint": "消息字数达到该阈值时才会转为图片发送，默认 150。"
+        }
+      },
+      "whitelist": {
+        "description": "白名单",
+        "platform_settings": {
+          "enable_id_white_list": {
+            "description": "启用白名单",
+            "hint": "启用后,只有在白名单内的会话会被响应，白名单列表为空时代表不启用白名单（所有 ID 都会被放行）。"
+          },
+          "id_whitelist": {
+            "description": "白名单 ID 列表",
+            "hint": "使用 /sid 获取 ID。列表为空时表示该白名单不启用（即所有 ID 都在白名单内）。"
+          },
+          "id_whitelist_log": {
+            "description": "输出日志",
+            "hint": "启用后,当一条消息没通过白名单时,会输出 INFO 级别的日志。"
+          },
+          "wl_ignore_admin_on_group": {
+            "description": "管理员群组消息无视 ID 白名单"
+          },
+          "wl_ignore_admin_on_friend": {
+            "description": "管理员私聊消息无视 ID 白名单"
+          }
+        }
+      },
+      "t2i": {
+        "description": "文本转图像",
+        "t2i": {
+          "description": "文本转图像输出"
+        },
+        "t2i_word_threshold": {
+          "description": "文本转图像字数阈值"
+        }
+      }
+    },
+    "system_group": {
+      "system": {
+        "t2i_strategy": {
+          "description": "文本转图像策略",
+          "hint": "文本转图像策略。`remote` 为使用远程基于 HTML 的渲染服务,`local` 为使用 PIL 本地渲染。当使用 local 时,将 ttf 字体命名为 'font.ttf' 放在 data/ 目录下可自定义字体。"
+        },
+        "t2i_endpoint": {
+          "description": "文本转图像服务 API 地址",
+          "hint": "为空时使用 AstrBot API 服务"
+        },
+        "t2i_template": {
+          "description": "文本转图像自定义模版",
+          "hint": "启用后可自定义 HTML 模板用于文转图渲染。"
+        },
+        "t2i_active_template": {
+          "description": "当前应用的文转图渲染模板",
+          "hint": "此处的值由文转图模板管理页面进行维护。"
+        },
+        "trace_log_enable": {
+          "description": "启用 Trace 文件日志",
+          "hint": "将 Trace 事件写入独立文件（不影响控制台输出）。"
+        },
+        "trace_log_path": {
+          "description": "Trace 日志文件路径",
+          "hint": "相对路径以 data 目录为基准，例如 logs/astrbot.trace.log；支持绝对路径。"
+        },
+        "trace_log_max_mb": {
+          "description": "Trace 日志大小上限 (MB)",
+          "hint": "超过大小后自动轮转，默认 20MB。"
+        },
+        "goproxy": {
+          "description": "Go 模块代理地址",
+          "hint": "编译 Go 插件时使用的 Go 模块代理（GOPROXY）。默认为 https://goproxy.cn,direct；多个代理用英文逗号分隔。"
+        },
+        "goflags": {
+          "description": "Go 编译额外参数",
+          "hint": "编译 Go 插件时传递给 Go 工具链的额外参数（GOFLAGS），如 -mod=mod 等。留空表示不附加。"
+        },
+        "python_deps_install_mode": {
+          "description": "Python 依赖安装模式",
+          "hint": "安装 Python 插件依赖的方式：lazy（仅装核心依赖，运行时按需补装）或 full（一次性预装全部宿主依赖）。留空时首次安装会由弹窗询问。"
+        },
+        "plugin_idle_timeout_minutes": {
+          "description": "插件闲置观察时间（分钟）",
+          "hint": "插件无活动超过该分钟数后进入 IDLE（逻辑空闲，未释放内存）；0 = 不单独观察。仅作为新装插件的默认值。"
+        },
+        "plugin_unload_timeout_minutes": {
+          "description": "插件冷卸载时间（分钟）",
+          "hint": "插件闲置超过该分钟数后被回收进程以释放内存，下次触发自动唤醒；0 = 使用内置默认（10 分钟）。作为新装插件开启休眠时的默认阈值。"
+        }
+      }
+    }
+  },
+  "zh-CN/features/console.json": {
+    "goInstall": {
+      "button": "安装 pip 库",
+      "dialogTitle": "安装 Pip 库",
+      "packageLabel": "*库名，如 llmtuner",
+      "mirrorLabel": "强制 PyPI 软件仓库链接（可选）",
+      "mirrorHint": "强制 PyPI 软件仓库链接 > 配置项 `PyPI 软件仓库地址`",
+      "installButton": "安装",
+      "installSuccess": "安装成功。",
+      "installFailed": "安装失败。",
+      "requestFailed": "请求失败。"
+    }
+  },
+  "zh-CN/features/cron.json": {
+    "messages": {
+      "deleteConfirm": "确定要删除任务 {name} 吗？此操作无法撤销。"
+    }
+  },
+  "zh-CN/features/extension.json": {
+    "detail": {
+      "handlerGroups": {
+        "sleep": "休眠策略"
+      },
+      "info": {
+        "pluginLanguage": "插件语言",
+        "pluginRuntime": "运行方式",
+        "runtimeGrpc": "子进程（gRPC）",
+        "runtimeNative": "进程内（Native）"
+      }
+    },
+    "market": {
+      "defaultSourceHint": "内置市场（默认）",
+      "sourceTypeHint": "选择源的插件类型：Golang 源收录 Go 插件（按 Go 版本检测兼容性）；Python 源收录 Python 插件（按对齐的 Python 版本检测）。类型影响安装方式（zip 直链 / git clone）与版本兼容性判断。"
+    },
+    "dialogs": {
+      "install": {
+        "preparing": "准备安装…"
+      },
+      "risk_warning": {
+        "message": "插件源码中检测到潜在风险，请确认后继续"
+      },
+      "native_runtime": {
+        "title": "Native 运行方式风险警告",
+        "message": "Native 模式将插件加载到 AstrBot-Go 主进程中，不具备进程级隔离。插件崩溃或内存问题可能影响主程序；更新、禁用或卸载插件可能需要重启 AstrBot。",
+        "bullet1": "Native 插件运行在 AstrBot 主进程中，无法像 gRPC 插件一样独立卸载。",
+        "bullet2": "Native 插件更新/停用需要重启 AstrBot 才能完整生效（动态库一旦加载不可卸载）。",
+        "bullet3": "Native 插件发生严重错误可能影响 AstrBot 主进程。",
+        "bullet4": "Native 插件不支持闲置休眠（无法 kill/唤醒）。",
+        "hint": "选择 Native 表示你已了解上述风险，并自行承担插件质量带来的影响。",
+        "installLabel": "以 Native 运行方式安装（加载进主进程，无进程隔离）",
+        "installHint": "默认 gRPC（独立子进程）。Native 更快、内存更省，但无隔离、更新/卸载需重启。",
+        "confirm": "我已知晓，使用 Native"
+      },
+      "c_compiler": {
+        "message": "未检测到可用的 C 编译器，需要选择系统编译器或自动下载 zig cc",
+        "title": "C 编译器",
+        "choose_gcc_hint": "检测到系统已安装 GCC，可选择使用系统 GCC 或自动下载 zig cc",
+        "choose_clang_hint": "检测到系统已安装 Clang，可选择使用系统 Clang 或自动下载 zig cc",
+        "download_hint": "未检测到可用的 C 编译器，需要确认是否自动下载并安装 zig cc",
+        "cancel": "取消",
+        "use_gcc": "使用系统 GCC",
+        "use_clang": "使用系统 Clang",
+        "download": "下载 zig cc",
+        "mirrorLabel": "zig cc 下载镜像",
+        "mirrorHint": "下载 zig cc 时使用的镜像源（默认华为云 → 官方 ziglang.org）。"
+      },
+      "go_sdk": {
+        "message": "未检测到可用的 Go 工具链/SDK，需要确认是否自动下载 Go 工具链",
+        "title": "Go 工具链缺失",
+        "android_hint": "在 Android 上请运行以下命令安装 Go：",
+        "copy": "复制",
+        "download_hint": "未检测到可用的 Go 工具链/SDK，需要确认是否自动下载 Go 工具链",
+        "mirrorLabel": "选择下载镜像：",
+        "installed": "已安装",
+        "cancel": "取消",
+        "download": "自动下载"
+      },
+      "python_runtime": {
+        "message": "无法准备 Python 运行时，需要确认是否自动下载 CPython",
+        "title": "Python 运行时缺失",
+        "android_hint": "在 Android 上请运行以下命令安装 Python：",
+        "copy": "复制",
+        "download_hint": "无法准备 Python 运行时，需要确认是否自动下载 CPython",
+        "primaryLabel": "主地址：",
+        "mirrorLabel": "选择下载镜像：",
+        "installed": "已安装",
+        "cancel": "取消",
+        "download": "自动下载"
+      },
+      "depsMode": {
+        "title": "选择 Python 依赖安装方式",
+        "desc": "完整安装将预装全部宿主依赖（约 3-5 分钟）；需要时安装仅装核心依赖，运行缺包时自动补装。可随时在 设置-插件 中修改。",
+        "lazyLabel": "需要时安装（推荐）",
+        "fullLabel": "完整安装",
+        "hint": "选择后此设置将保存到系统配置（python_deps_install_mode）。",
+        "cancel": "取消"
+      },
+      "runtime_preference": {
+        "title": "选择运行方式",
+        "hint": "已检测到插件语言，请为该插件选择运行方式。",
+        "goGrpc": "gRPC（独立子进程）",
+        "goGrpcDesc": "优点：独立子进程运行，崩溃不影响宿主；支持闲置休眠、重载与热更新；进程内存可被系统回收。\n缺点：每次交互多一层进程间通信，性能略低于 Native。",
+        "goNative": "Native（进程内动态库）",
+        "goNativeDesc": "优点：进程内加载（.so/.dll），性能高、内存省。\n缺点：无进程级隔离，崩溃可能影响宿主；更新/禁用/卸载需重启 AstrBot；不支持闲置休眠。",
+        "pythonShared": "共享进程（推荐）",
+        "pythonSharedDesc": "优点：多个插件共用一个 Python 进程，共享解释器/SDK/依赖，显著降低常驻内存。\n缺点：无进程级隔离，sys.modules / C 扩展等解释器级状态无法隔离；故障时系统会自动将其隔离到独立进程。",
+        "pythonGrpc": "独立进程",
+        "pythonGrpcDesc": "优点：独占一个 Python 进程，进程级隔离，互不干扰（适合依赖特殊 C 扩展、污染全局状态或依赖版本冲突的插件）。\n缺点：每插件一份解释器/SDK 开销，内存占用更高。",
+        "cancel": "取消",
+        "confirm": "确定"
+      },
+      "native_rebuild": {
+        "title": "Native 插件正在重新编译",
+        "hint": "链接库加载失败通常是宿主 Go 版本升级后与旧插件 ABI 不兼容所致。重编译在后台进行，不阻塞使用；完成后会自动重新加载。若长时间失败，请在 WebUI 重新安装该插件。",
+        "ok": "我知道了"
+      }
+    },
+    "messages": {
+      "nativeReloadNotice": "Native 插件重载仅支持指令和过滤器等功能的重新注册，不会重新加载 Native 动态库。如需完整重启插件功能，请重启整个 AstrBot 进程。",
+      "nativeUpdateNotice": "Native 插件已更新，重启 AstrBot 后新版本才会完整生效。",
+      "nativeToggleNotice": "Native 插件已停用/启用。动态库仍驻留在主进程中，彻底移除需重启 AstrBot。",
+      "pkgCommandCopied": "已复制命令，请在终端运行",
+      "pkgCommandCopyFailed": "复制失败，请手动复制命令"
+    },
+    "adminList": {
+      "manage": "管理插件授权",
+      "hint": "授权指定插件管理其他插件（安装/卸载/启停）。未授权的插件只能操作自身。留空表示无管理插件。",
+      "label": "插件注册名（逗号分隔）",
+      "placeholder": "astrbot_plugin_xxx_python, astrbot_plugin_yyy_go",
+      "example": "插件注册名格式：插件名_语言（如 astrbot_plugin_box_python）。需重启插件后生效。",
+      "save": "保存",
+      "cancel": "取消",
+      "saved": "已保存插件授权名单"
+    }
+  },
+  "zh-CN/features/provider.json": {
+    "providers": {
+      "tabs": {
+        "agentRunner": "Agent 执行器"
+      }
+    },
+    "dialogs": {
+      "addProvider": {
+        "tabs": {
+          "agentRunner": "Agent 执行器"
+        }
+      }
+    },
+    "models": {
+      "manualDialogAddButton": "添加"
+    },
+    "agentRunnerDialog": {
+      "title": "请前往「配置文件」页测试 Agent 执行器",
+      "description": "Agent 执行器的测试请在「配置文件」页进行。",
+      "step1": "找到对应的配置文件并打开。",
+      "step2": "找到 Agent 执行方式部分，修改执行器后点击保存。",
+      "step3": "点击右下角的 💬 聊天按钮进行测试。",
+      "applyHint": "要让机器人应用这个 Agent 执行器，你也需要前往修改 Agent 执行器。",
+      "ok": "好的",
+      "go": "点击前往"
+    }
+  },
+  "zh-CN/features/session-management.json": {
+    "batchOperations": {
+      "selectSessions": "选择会话",
+      "searchSessions": "搜索会话...",
+      "selectAll": "全选",
+      "clearAll": "清空"
+    }
+  },
+  "zh-CN/features/settings.json": {
+    "sections": {
+      "plugins": {
+        "title": "插件"
+      }
+    },
+    "plugins": {
+      "sleep": {
+        "title": "休眠与卸载",
+        "subtitle": "按插件单独设置闲置休眠、唤醒方式与运行方式。",
+        "button": "前往插件页面设置"
+      }
+    },
+    "systemConfig": {
+      "groups": {
+        "plugins": {
+          "title": "Python 依赖安装",
+          "subtitle": "安装 Python 插件依赖的方式（按需安装 / 全量预装）。"
+        }
+      }
+    },
+    "apiKey": {
+      "messages": {
+        "nameRequired": "请输入 Key 名称"
+      }
+    }
+  },
+  "zh-CN/features/stats.json": {
+    "messageOverview": {
+      "subtitle": "机器人消息数据统计"
+    },
+    "messageTrend": {
+      "subtitle": "{range}按小时聚合"
+    },
+    "platformRanking": {
+      "subtitle": "{range}按聚合消息总量排序"
+    },
+    "modelCalls": {
+      "subtitle": "模型调用数据统计"
+    },
+    "modelTrend": {
+      "subtitle": "模型调用词元（Tokens）趋势统计"
+    },
+    "modelRanking": {
+      "subtitle": "模型调用词元（Tokens）排名"
+    },
+    "sessionRanking": {
+      "subtitle": "词元（Tokens）用量最大的会话排名"
+    }
+  },
+  "zh-CN/features/tool-use.json": {
+    "messages": {
+      "testSuccess": "MCP 服务器测试通过（{count} 个工具）"
+    }
+  },
+  "zh-CN/core/header.json": {
+    "updateDialog": {
+      "switchProxy": {
+        "title": "切换到版本 ",
+        "hint": "选择下载时是否走代理。当 GitHub 下载缓慢时建议使用代理。"
+      }
+    },
+    "logout": "退出登录"
+  },
+  "zh-CN/core/shared.json": {
+    "form": {
+      "rootFolder": "全部人格"
+    }
+  }
+}

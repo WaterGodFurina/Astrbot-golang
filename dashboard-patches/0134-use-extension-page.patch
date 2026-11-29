@@ -1,0 +1,1173 @@
+--- a/src/views/extension/useExtensionPage.js
++++ b/src/views/extension/useExtensionPage.js
+@@ -1,4 +1,4 @@
+-import { commandApi, pluginApi } from "@/api/v1";
++import { commandApi, pluginApi, systemConfigApi } from "@/api/v1";
+ import { pluginSidebarState } from "@/composables/usePluginSidebarItems";
+ import { useI18n, useModuleI18n } from "@/i18n/composables";
+ import { useCommonStore } from "@/stores/common";
+@@ -39,9 +39,15 @@
+ 
+   const getSelectedGitHubProxy = () => {
+     if (typeof window === "undefined" || !window.localStorage) return "";
+-    return localStorage.getItem("githubProxyRadioValue") === "1"
+-      ? localStorage.getItem("selectedGitHubProxy") || ""
+-      : "";
++    // 用户在弹窗里显式选择"使用代理"→ 用弹窗选择；
++    // 显式选"不使用"→ 空串；从未碰过弹窗 → 回退设置里的 github_proxy。
++    if (localStorage.getItem("githubProxyRadioValue") === "1") {
++      return localStorage.getItem("selectedGitHubProxy") || "";
++    }
++    if (localStorage.getItem("githubProxyRadioValue") === "0") {
++      return "";
++    }
++    return commonStore.githubProxyConfig || "";
+   };
+ 
+   // 检查指令冲突并提示
+@@ -170,6 +176,169 @@
+     message: "",
+   });
+ 
++  // 插件源码风险警告对话框（静态扫描命中危险 import 时弹出）
++  const riskDialog = reactive({
++    show: false,
++    message: "",
++    risks: [],
++  });
++  // 无视风险继续安装标记
++  const ignoreRiskFlag = ref(false);
++
++  // C 编译器选择对话框（插件声明 cgo 需要 C 工具链）
++  const ccDialog = reactive({
++    show: false,
++    message: "",
++    kind: "download_zig_cc",
++    hasGCC: false,
++    gccPath: "",
++    gccVersion: "",
++    hasClang: false,
++    clangPath: "",
++    clangVersion: "",
++    // zig cc 可选下载镜像（github 加速镜像选择同款交互）：mirrors 由后端下发，
++    // selectedMirror 为用户选择，下载 zig cc 时经 zig_mirror 回传。
++    mirrors: [],
++    selectedMirror: "",
++  });
++  // 用户选择的 C 编译器（gcc / clang / zig_cc / cancel）
++  const ccChoice = ref("");
++  // 用户选择的 zig cc 下载镜像基地址（空 = 默认列表）。
++  const zigMirror = ref("");
++
++  // Go SDK 选择对话框（Go 插件需要 Go 工具链）
++  const goSdkDialog = reactive({
++    show: false,
++    message: "",
++    android: false,
++    mirrors: [],
++    selectedMirror: "",
++  });
++  // 用户选择的 Go SDK 处理（download / cancel）
++  const goChoice = ref("");
++  // 用户选择的 Go 加速镜像
++  const goMirror = ref("");
++
++  // Python 运行时选择对话框（Python 插件需要 Python 运行时）
++  const pythonRuntimeDialog = reactive({
++    show: false,
++    message: "",
++    android: false,
++    // primary 是主下载地址（"加速地址"，官方 CDN，可编辑替换）
++    primary: "",
++    // mirrors 是加速下载镜像（前缀风格，radio 选择）
++    mirrors: [],
++    selectedMirror: "",
++    command: "",
++  });
++  // 用户选择的 Python 运行时处理（download / cancel）
++  const pythonChoice = ref("");
++  // 用户选择的 Python 加速镜像
++  const pythonMirror = ref("");
++
++  // Python 依赖安装模式选择对话框（python_deps_prompt：首次供给 venv 且未选择安装模式）
++  const depsModeDialog = reactive({
++    show: false,
++    message: "",
++    // 后端推荐的模式（lazy / full），lazy 为主按钮默认高亮
++    primary: "lazy",
++    // 后端下发的配置键，默认 python_deps_install_mode
++    configKey: "python_deps_install_mode",
++  });
++  // 用户选择的依赖安装模式（lazy / full）
++  const depsChoice = ref("");
++
++  // Native 运行方式（进程内 .so/.dll）：安装时经运行方式弹窗选择。
++  // nativeDialog 是 Native 风险警告弹窗（选 Native 时二次确认）。
++  // 运行方式选择（plugin_runtime_prompt）：后端拿到 zip 并探测到插件语言
++  // （main.go/main.py）后返回提示，前端弹 dialog 让用户选运行方式。
++  // runtimeChoice 是本次安装最终确定的运行方式（Go："grpc"/"native"；
++  // Python："shared"/"grpc"），重发安装时经 preferred_runtime 带出。
++  // isolated 不是用户选项——它是 Watchdog 在故障时自动隔离后派生的状态。
++  const runtimeChoice = ref("");
++  const runtimeDialog = reactive({
++    show: false,
++    language: "go",
++    selected: "grpc",
++  });
++  // nativeInstallConfirmed 记录本次安装是否已确认过 Go Native 风险警告。
++  const nativeInstallConfirmed = ref(false);
++  const nativeDialog = reactive({
++    show: false,
++    message: "",
++  });
++
++  // nativeRebuildDialog 在收到后端 native_rebuild 状态（Native .so 加载
++  // 失败、正在后台重编译，通常是 Go 版本升级导致 ABI 不兼容）时弹窗提醒
++  // 用户；重编译在后台进行，不阻塞 WebUI。每条插件只提醒一次。
++  const nativeRebuildDialog = reactive({
++    show: false,
++    pluginName: "",
++    message: "",
++  });
++  const nativeRebuildNotified = new Set();
++  const scanNativeRebuild = (plugins) => {
++    if (!Array.isArray(plugins)) return;
++    for (const p of plugins) {
++      const rb = p && p.native_rebuild;
++      if (!rb || !rb.state) continue;
++      const key = `${p.id || p.name}:${rb.state}`;
++      if (rb.state === "running" && !nativeRebuildNotified.has(key)) {
++        nativeRebuildNotified.add(key);
++        nativeRebuildDialog.pluginName = p.display_name || p.name || p.id || "";
++        nativeRebuildDialog.message =
++          rb.message ||
++          "Native 插件链接库加载失败，正在后台重新编译…（不阻塞使用，完成后自动重新加载）";
++        nativeRebuildDialog.show = true;
++      }
++      if (rb.state === "failed" && !nativeRebuildNotified.has(key + ":failed")) {
++        nativeRebuildNotified.add(key + ":failed");
++        nativeRebuildDialog.pluginName = p.display_name || p.name || p.id || "";
++        nativeRebuildDialog.message =
++          rb.message || "Native 插件自动重编译失败，请在 WebUI 重新安装该插件。";
++        nativeRebuildDialog.show = true;
++      }
++    }
++  };
++
++  // 安装进度轮询状态
++  const installProgress = ref({
++    show: false,
++    percent: 0,
++    text: "",
++  });
++  let installId = String(Date.now()) + Math.random().toString(36).slice(2, 8);
++  let pollTimer = null;
++  const startInstallProgressPolling = () => {
++    if (pollTimer) {
++      clearInterval(pollTimer);
++      pollTimer = null;
++    }
++    installProgress.value = {
++      show: true,
++      percent: 0,
++      text: tm("dialogs.install.preparing") || "准备安装…",
++    };    pollTimer = setInterval(async () => {
++      try {
++        const res = await pluginApi.installProgress(installId);
++        const data = res?.data?.data;
++        if (data && (data.status === "downloading" || data.status === "installing")) {
++          installProgress.value.percent = data.percent || 0;
++          if (data.text) installProgress.value.text = data.text;
++        }
++      } catch {
++        // 轮询失败静默，下次重试
++      }
++    }, 1000);
++  };
++  const stopInstallProgressPolling = () => {
++    if (pollTimer) {
++      clearInterval(pollTimer);
++      pollTimer = null;
++    }
++    installProgress.value = { show: false, percent: 0, text: "" };
++  };
++
+   // 卸载插件确认对话框（列表模式用）
+   const showUninstallDialog = ref(false);
+   const uninstallTarget = ref(null);
+@@ -179,6 +348,7 @@
+   const showSourceManagerDialog = ref(false);
+   const sourceName = ref("");
+   const sourceUrl = ref("");
++  const sourceType = ref("golang");
+   const sourceResolving = ref(false);
+   const sourceResolvedUrl = ref("");
+   const sourceResolveVisible = ref(false);
+@@ -432,13 +602,11 @@
+     const allPlugins = pluginMarketData.value;
+     if (allPlugins.length === 0) return [];
+ 
+-    // Key by the unique market plugin key: metadata `name` is not unique and
+-    // would collapse same-named plugins into one entry.
+-    const pluginsByKey = new Map(
+-      allPlugins.map((plugin) => [getMarketPluginKey(plugin), plugin]),
++    const pluginsByName = new Map(
++      allPlugins.map((plugin) => [plugin.name, plugin]),
+     );
+     const selected = randomPluginNames.value
+-      .map((key) => pluginsByKey.get(key))
++      .map((name) => pluginsByName.get(name))
+       .filter(Boolean);
+ 
+     if (selected.length > 0) {
+@@ -464,7 +632,7 @@
+     const shuffled = shufflePlugins(pluginMarketData.value);
+     randomPluginNames.value = shuffled
+       .slice(0, Math.min(RANDOM_PLUGINS_COUNT, shuffled.length))
+-      .map((plugin) => getMarketPluginKey(plugin));
++      .map((plugin) => plugin.name);
+   };
+ 
+   // 分页计算属性
+@@ -517,11 +685,15 @@
+     }
+     try {
+       const res = await pluginApi.list();
++      // nosemgrep: object-assign
+       Object.assign(extension_data, res.data);
+ 
+       // 同步插件数据到侧边栏共享状态
+       pluginSidebarState.plugins = res.data?.data || [];
+ 
++      // Native 插件后台重编译提醒（不阻塞 WebUI）。
++      scanNativeRebuild(res.data?.data);
++
+       const failRes = await pluginApi.failed();
+       failedPluginsDict.value = failRes.data.data || {};
+ 
+@@ -529,7 +701,7 @@
+         await checkUpdate();
+       }
+     } catch (err) {
+-      toast(err, "error");
++      toast(resolveErrorMessage(err, tm("messages.operationFailed")), "error");
+     } finally {
+       if (withLoading) {
+         loading_.value = false;
+@@ -614,6 +786,7 @@
+         return;
+       }
+       if (!isFailed) {
++        // nosemgrep: object-assign
+         Object.assign(extension_data, res.data);
+       }
+       toast(res.data.message, "success");
+@@ -684,13 +857,24 @@
+       .trim()
+       .replace(/\/+$/, "");
+ 
++  // 根据源 URL 解析市场源类型（"golang"/"python"）。url 为空 = 内置 golang
++  // 默认源；否则匹配自定义源/内置源中的 type 字段。
++  const getSourceTypeForUrl = (sourceUrl) => {
++    const url = normalizeRegistryUrl(sourceUrl || "");
++    if (!url) return "golang";
++    const matched = (customSources.value || []).find(
++      (s) => normalizeRegistryUrl(s.url) === url,
++    );
++    const type = String(matched?.type || "").toLowerCase();
++    return type === "python" ? "python" : "golang";
++  };
++
+   const getMarketPluginId = (plugin) => {
+     return String(plugin?.market_plugin_id || "").trim();
+   };
+ 
+-  // Unique identity for a market entry. Metadata `name` alone is not unique —
+-  // different authors can publish plugins with the same name — so fall back to
+-  // repo and finally name for legacy registry entries without an explicit id.
++  // 市场条目的唯一标识：metadata name 并不唯一（不同作者可能发布同名插件），
++  // 因此回退到 repo，最后才是 name（对齐上游 getMarketPluginKey 语义）。
+   const getMarketPluginKey = (plugin) => {
+     return (
+       getMarketPluginId(plugin) ||
+@@ -718,16 +902,23 @@
+ 
+   const getInstalledExtensionByName = (extensionName) => {
+     const data = Array.isArray(extension_data?.data) ? extension_data.data : [];
+-    return data.find((extension) => extension.name === extensionName) || null;
++    return (
++      data.find((extension) => extension.id === extensionName) ||
++      data.find((extension) => extension.name === extensionName) ||
++      null
++    );
++  };
++
++  // 运行方式：'native' | 'grpc'（缺省 grpc）。用于 Native 专属提示。
++  const runtimeOfExtension = (extensionName) => {
++    const ext = getInstalledExtensionByName(extensionName);
++    return ext && ext.runtime === "native" ? "native" : "grpc";
+   };
+ 
+   const findMarketPluginForExtension = (extension) => {
+     if (!extension) return null;
+     const source = extension.install_source || {};
+-    // Implicit records (legacy plugins installed before source persistence)
+-    // still carry the plugin repo, so resolve them against the default market
+-    // instead of treating them as unmatchable.
+-    if (source.install_method !== "market") {
++    if (source.implicit === true || source.install_method !== "market") {
+       return null;
+     }
+     if (extension.update_market_plugin) {
+@@ -781,12 +972,10 @@
+       extension.update_market_plugin = null;
+ 
+       const source = extension.install_source;
+-      // Implicit records (legacy plugins with no persisted install source)
+-      // resolve to the default registry, so keep them in the update check
+-      // instead of skipping them entirely.
+       if (
+         !extension.updates_enabled ||
+         !source ||
++        source.implicit === true ||
+         source.install_method !== "market"
+       ) {
+         return;
+@@ -888,6 +1077,8 @@
+   };
+ 
+   const openUpdateConfirmDialog = (extensionName, forceUpdate = false) => {
++    // 预取设置里的 github_proxy，代理选择弹窗默认选中它。
++    commonStore.fetchGithubProxyConfig().catch(() => {});
+     updateConfirmDialog.extensionName = extensionName;
+     updateConfirmDialog.forceUpdate = forceUpdate;
+     updateConfirmDialog.show = true;
+@@ -979,6 +1170,7 @@
+     }
+ 
+     const hasDownloadUrl = Boolean(getUpdateDownloadUrl(ext));
++    const isNative = runtimeOfExtension(extensionName) === "native";
+ 
+     closeUpdateConfirmDialog();
+     loadingDialog.title = tm("status.loading");
+@@ -995,13 +1187,20 @@
+         return;
+       }
+ 
++      // nosemgrep: object-assign
+       Object.assign(extension_data, res.data);
+       onLoadingDialogResult(1, res.data.message);
+       setTimeout(async () => {
+         toast(tm("messages.refreshing"), "info", 2000);
+         try {
+           await getExtensions();
+-          toast(tm("messages.refreshSuccess"), "success");
++          // Native 插件更新后动态库不可热替换，新版本需重启才完整生效。
++          toast(
++            isNative
++              ? tm("messages.nativeUpdateNotice")
++              : tm("messages.refreshSuccess"),
++            isNative ? "error" : "success",
++          );
+ 
+           // 更新完成后弹出更新日志
+           viewChangelog({
+@@ -1015,7 +1214,7 @@
+         }
+       }, 1000);
+     } catch (err) {
+-      toast(err, "error");
++      toast(resolveErrorMessage(err, tm("messages.operationFailed")), "error");
+     }
+   };
+ 
+@@ -1111,40 +1310,51 @@
+   };
+ 
+   const pluginOn = async (extension) => {
+-    const previousActivated = extension.activated;
+-    extension.activated = true;
++    if (extension.__toggle_pending) return;
++    extension.__toggle_pending = true;
+     try {
+-      const res = await pluginApi.setEnabled(extension.name, true);
++      const res = await pluginApi.setEnabled(extension.id ?? extension.name, true);
+       if (res.data.status === "error") {
+-        extension.activated = previousActivated;
+         toast(res.data.message, "error");
+         return;
+       }
+-      toast(res.data.message, "success");
++      extension.activated = true;
++      // Native 插件为逻辑启停：动态库仍驻留主进程，提示需重启才能彻底移除。
++      if (extension.runtime === "native") {
++        toast(tm("messages.nativeToggleNotice"), "info");
++      } else {
++        toast(res.data.message, "success");
++      }
+       await getExtensions();
+ 
+       await checkAndPromptConflicts();
+     } catch (err) {
+-      extension.activated = previousActivated;
+-      toast(err, "error");
++      toast(resolveErrorMessage(err, tm("messages.operationFailed")), "error");
++    } finally {
++      extension.__toggle_pending = false;
+     }
+   };
+ 
+   const pluginOff = async (extension) => {
+-    const previousActivated = extension.activated;
+-    extension.activated = false;
++    if (extension.__toggle_pending) return;
++    extension.__toggle_pending = true;
+     try {
+-      const res = await pluginApi.setEnabled(extension.name, false);
++      const res = await pluginApi.setEnabled(extension.id ?? extension.name, false);
+       if (res.data.status === "error") {
+-        extension.activated = previousActivated;
+         toast(res.data.message, "error");
+         return;
+       }
+-      toast(res.data.message, "success");
++      extension.activated = false;
++      if (extension.runtime === "native") {
++        toast(tm("messages.nativeToggleNotice"), "info");
++      } else {
++        toast(res.data.message, "success");
++      }
+       await getExtensions();
+     } catch (err) {
+-      extension.activated = previousActivated;
+-      toast(err, "error");
++      toast(resolveErrorMessage(err, tm("messages.operationFailed")), "error");
++    } finally {
++      extension.__toggle_pending = false;
+     }
+   };
+ 
+@@ -1163,7 +1373,7 @@
+       extension_config.i18n = res.data.data.i18n || {};
+       extension_config.log_level = res.data.data.log_level ?? null;
+     } catch (err) {
+-      toast(err, "error");
++      toast(resolveErrorMessage(err, tm("messages.operationFailed")), "error");
+     }
+   };
+ 
+@@ -1198,7 +1408,7 @@
+       if (curr_namespace.value === pluginName) {
+         extension_config.log_level = previous;
+       }
+-      toast(err, "error");
++      toast(resolveErrorMessage(err, tm("messages.operationFailed")), "error");
+     } finally {
+       pluginLogLevelSaving.value = false;
+     }
+@@ -1246,13 +1456,19 @@
+   };
+ 
+   const reloadPlugin = async (plugin_name) => {
++    const isNative = runtimeOfExtension(plugin_name) === "native";
+     try {
+       const res = await pluginApi.reload(plugin_name);
+       if (res.data.status === "error") {
+         toast(res.data.message || tm("messages.reloadFailed"), "error");
+         return;
+       }
+-      toast(tm("messages.reloadSuccess"), "success");
++      // Native 插件无法重新加载动态库，重载只做轻量重注册：红色提示说明限制。
++      if (isNative) {
++        toast(tm("messages.nativeReloadNotice"), "error");
++      } else {
++        toast(tm("messages.reloadSuccess"), "success");
++      }
+       await getExtensions();
+     } catch (err) {
+       toast(resolveErrorMessage(err, tm("messages.reloadFailed")), "error");
+@@ -1354,6 +1570,8 @@
+ 
+   // 为表格视图创建一个处理安装插件的函数
+   const handleInstallPlugin = async (plugin) => {
++    // 预取设置里的 github_proxy，代理选择弹窗默认选中它。
++    commonStore.fetchGithubProxyConfig().catch(() => {});
+     if (plugin.tags && plugin.tags.includes("danger")) {
+       selectedDangerPlugin.value = plugin;
+       dangerConfirmDialog.value = true;
+@@ -1423,6 +1641,7 @@
+     originalSourceUrl.value = "";
+     sourceName.value = "";
+     sourceUrl.value = "";
++    sourceType.value = "golang";
+     sourceResolvedUrl.value = "";
+     sourceResolveVisible.value = false;
+     sourceMarketMeta.value = null;
+@@ -1499,13 +1718,12 @@
+     }
+ 
+     await loadCustomSources();
+-    const sources = [
+-      { name: tm("market.defaultSource"), url: null },
+-      ...customSources.value.map((source) => ({
+-        name: source.name,
+-        url: source.url,
+-      })),
+-    ];
++    // customSources 含内置源（默认golang插件源 url 为空 = 默认市场）与
++    // 用户自定义源；不再额外硬编码"默认源"（避免与内置 golang 源重复）。
++    const sources = customSources.value.map((source) => ({
++      name: source.name,
++      url: source.url || null,
++    }));
+     const currentMarketPluginId = String(
+       extension.install_source?.market_plugin_id || "",
+     ).trim();
+@@ -1670,7 +1888,7 @@
+               registry_url: candidate.registry_url,
+               market_plugin_id: candidate.market_plugin_id,
+             };
+-      const res = await pluginApi.bindSource(extension.name, payload);
++      const res = await pluginApi.bindSource(extension.id ?? extension.name, payload);
+       if (res.data.status === "error") {
+         toast(res.data.message, "error");
+         return;
+@@ -1698,6 +1916,8 @@
+     originalSourceUrl.value = source.url;
+     sourceName.value = source.name;
+     sourceUrl.value = source.url;
++    sourceType.value =
++      String(source.type || "").toLowerCase() === "python" ? "python" : "golang";
+     sourceResolvedUrl.value = source.url;
+     sourceResolveVisible.value = false;
+     sourceMarketMeta.value = null;
+@@ -1792,6 +2012,18 @@
+     }
+   };
+ 
++  // 自定义源名追加源类型后缀（-Golang / -Python）。仅自定义源加；若名称
++  // 已包含对应后缀则不重复追加。
++  const withSourceTypeSuffix = (name, type) => {
++    const trimmed = String(name || "").trim();
++    if (!trimmed) return trimmed;
++    const suffix = type === "python" ? "-Python" : "-Golang";
++    if (new RegExp(`-${type === "python" ? "Python" : "Golang"}$`, "i").test(trimmed)) {
++      return trimmed;
++    }
++    return `${trimmed}${suffix}`;
++  };
++
+   const saveCustomSource = () => {
+     const normalizedUrl = sourceUrl.value.trim();
+ 
+@@ -1826,8 +2058,9 @@
+       );
+       if (index !== -1) {
+         customSources.value[index] = {
+-          name: sourceName.value.trim(),
++          name: withSourceTypeSuffix(sourceName.value.trim(), sourceType.value),
+           url: normalizedRegistryUrl,
++          type: sourceType.value,
+         };
+ 
+         if (
+@@ -1850,8 +2083,9 @@
+       }
+ 
+       customSources.value.push({
+-        name: sourceName.value.trim(),
++        name: withSourceTypeSuffix(sourceName.value.trim(), sourceType.value),
+         url: normalizedRegistryUrl,
++        type: sourceType.value,
+       });
+     }
+ 
+@@ -1866,6 +2100,7 @@
+     // 重置表单
+     sourceName.value = "";
+     sourceUrl.value = "";
++    sourceType.value = "golang";
+     sourceResolvedUrl.value = "";
+     sourceResolveVisible.value = false;
+     sourceMarketMeta.value = null;
+@@ -2059,10 +2294,111 @@
+     return { checked: true, supported: true, message: "" };
+   };
+ 
++  const checkRuntimeVersionSupport = (versionSpec, currentVersion) => {
++    const normalizedSpec = normalizeAstrBotVersionSpec(versionSpec);
++    if (!normalizedSpec || !currentVersion) {
++      return { checked: false, supported: true, message: "" };
++    }
++
++    const constraints = normalizedSpec
++      .split(",")
++      .map((item) => item.trim())
++      .filter(Boolean);
++    if (!constraints.length) {
++      return { checked: false, supported: true, message: "" };
++    }
++
++    for (const constraint of constraints) {
++      const supported = checkVersionConstraint(currentVersion, constraint);
++      if (supported === null) {
++        return {
++          checked: true,
++          supported: false,
++          message: `Invalid runtime version requirement: ${normalizedSpec}`,
++        };
++      }
++      if (!supported) {
++        return {
++          checked: true,
++          supported: false,
++          message: `Host runtime ${currentVersion} does not satisfy plugin requirement: ${normalizedSpec}`,
++        };
++      }
++    }
++
++    return { checked: true, supported: true, message: "" };
++  };
++
++  const annotateMarketEnvSupport = (plugin, sourceType = "") => {
++    plugin.env_supported = true;
++    plugin.env_support_message = "";
++    const runtime = plugin?.runtime;
++    if (!runtime || typeof runtime !== "object") {
++      // 无 runtime 信息（如 Python 市场插件）→ 跳过 env 检查，避免误判不兼容
++      return;
++    }
++
++    // 按当前市场源类型选择检测字段：golang 源用 go_version/sdk_version，
++    // Python 源用 python_version；源类型未知时按插件 runtime 字段自适应。
++    if (sourceType === "golang") {
++      const goReq = String(
++        runtime.go_version || runtime.sdk_version || "",
++      ).trim();
++      if (!goReq) return;
++      const hostGo = commonStore.goVersion || "";
++      if (!hostGo) return;
++      const result = checkRuntimeVersionSupport(goReq, hostGo);
++      plugin.env_supported = result.supported;
++      plugin.env_support_message = result.message;
++      return;
++    }
++
++    if (sourceType === "python") {
++      const pythonReq = String(runtime.python_version || "").trim();
++      if (!pythonReq) return;
++      const hostPython = commonStore.pythonVersion || "";
++      if (!hostPython) return;
++      const result = checkRuntimeVersionSupport(pythonReq, hostPython);
++      plugin.env_supported = result.supported;
++      plugin.env_support_message = result.message;
++      return;
++    }
++
++    // 源类型未知：优先按 Python 插件的 python_version 检查宿主 Python 版本
++    const pythonReq = String(runtime.python_version || "").trim();
++    if (pythonReq) {
++      const hostPython = commonStore.pythonVersion || "";
++      if (!hostPython) return;
++      const result = checkRuntimeVersionSupport(pythonReq, hostPython);
++      plugin.env_supported = result.supported;
++      plugin.env_support_message = result.message;
++      return;
++    }
++
++    // 回退：Go 插件的 go_version / sdk_version。后端未暴露宿主 Go 版本时
++    // 无宿主版本可比对则跳过，避免误报不兼容。
++    const goReq = String(
++      runtime.go_version || runtime.sdk_version || "",
++    ).trim();
++    if (!goReq) return;
++    const hostGo = commonStore.goVersion || "";
++    if (!hostGo) return;
++    const result = checkRuntimeVersionSupport(goReq, hostGo);
++    plugin.env_supported = result.supported;
++    plugin.env_support_message = result.message;
++  };
++
+   const annotateMarketVersionSupport = async () => {
+-    const currentVersion =
+-      commonStore.astrbotVersion ||
+-      (await commonStore.fetchAstrBotVersion().catch(() => ""));
++    // 市场插件的 astrbot_version 约束是对齐的 Python 版本号（如 >=4.16），
++    // 必须用宿主对齐的 Python 版本（pythonVersion，默认 4.27.4）比对，
++    // 而不是 Go 版发布版本号（astrbotVersion，如 1.1.3）。
++    if (!commonStore.pythonVersion) {
++      await commonStore
++        .fetchAstrBotVersion()
++        .catch(() => "");
++    }
++    const currentVersion = commonStore.pythonVersion || "";
++    const sourceType = getSourceTypeForUrl(selectedSource.value);
+     pluginMarketData.value.forEach((plugin) => {
+       const result = checkAstrBotVersionSupport(
+         plugin?.astrbot_version,
+@@ -2071,6 +2407,7 @@
+       plugin.astrbot_support_checked = result.checked;
+       plugin.astrbot_version_supported = result.supported;
+       plugin.astrbot_support_message = result.message;
++      annotateMarketEnvSupport(plugin, sourceType);
+     });
+   };
+ 
+@@ -2110,7 +2447,98 @@
+       return false;
+     }
+ 
++    if (resData.status === "error" && resData.code === "plugin_risk") {
++      riskDialog.message =
++        resData.message || tm("dialogs.risk_warning.message");
++      riskDialog.risks = resData.data?.risks || [];
++      riskDialog.show = true;
++      await refreshExtensionsAfterInstallFailure();
++      return false;
++    }
++
++    if (resData.status === "error" && resData.code === "c_compiler_prompt") {
++      const data = resData.data || {};
++      ccDialog.message =
++        resData.message || tm("dialogs.c_compiler.message");
++      ccDialog.kind = data.kind || "download_zig_cc";
++      ccDialog.hasGCC = !!data.has_gcc;
++      ccDialog.gccPath = data.gcc_path || "";
++      ccDialog.gccVersion = data.gcc_version || "";
++      ccDialog.hasClang = !!data.has_clang;
++      ccDialog.clangPath = data.clang_path || "";
++      ccDialog.clangVersion = data.clang_version || "";
++      ccDialog.mirrors = Array.isArray(data.mirrors) ? data.mirrors : [];
++      ccDialog.selectedMirror = ccDialog.mirrors[0] || "";
++      ccDialog.show = true;
++      await refreshExtensionsAfterInstallFailure();
++      return false;
++    }
++
++    if (resData.status === "error" && resData.code === "go_sdk_prompt") {
++      const data = resData.data || {};
++      goSdkDialog.message =
++        resData.message || tm("dialogs.go_sdk.message");
++      goSdkDialog.android = !!data.android;
++      goSdkDialog.mirrors = Array.isArray(data.mirrors) ? data.mirrors : [];
++      goSdkDialog.selectedMirror = goSdkDialog.mirrors[0] || "";
++      goSdkDialog.show = true;
++      await refreshExtensionsAfterInstallFailure();
++      return false;
++    }
++
++    if (
++      resData.status === "error" &&
++      resData.code === "python_runtime_prompt"
++    ) {
++      const data = resData.data || {};
++      pythonRuntimeDialog.message =
++        resData.message || tm("dialogs.python_runtime.message");
++      pythonRuntimeDialog.android = !!data.android;
++      pythonRuntimeDialog.mirrors = Array.isArray(data.mirrors)
++        ? data.mirrors
++        : [];
++      pythonRuntimeDialog.primary = String(data.primary || "");
++      pythonRuntimeDialog.command = String(data.command || "");
++      // 默认选中主地址（官方 CDN），镜像需用户显式选择
++      pythonRuntimeDialog.selectedMirror =
++        pythonRuntimeDialog.primary || pythonRuntimeDialog.mirrors[0] || "";
++      pythonRuntimeDialog.show = true;
++      await refreshExtensionsAfterInstallFailure();
++      return false;
++    }
++
++    if (
++      resData.status === "error" &&
++      resData.code === "python_deps_prompt"
++    ) {
++      const data = resData.data || {};
++      depsModeDialog.message = resData.message || "";
++      depsModeDialog.primary =
++        String(data.primary || "") === "full" ? "full" : "lazy";
++      depsModeDialog.configKey = String(
++        data.config_key || "python_deps_install_mode",
++      );
++      depsModeDialog.show = true;
++      await refreshExtensionsAfterInstallFailure();
++      return false;
++    }
++
++    if (
++      resData.status === "error" &&
++      resData.code === "plugin_runtime_prompt"
++    ) {
++      const data = resData.data || {};
++      const language = String(data.language || "go");
++      runtimeDialog.language = language;
++      // 默认预选：Go → gRPC；Python → 共享进程。
++      runtimeDialog.selected = language === "python" ? "shared" : "grpc";
++      runtimeDialog.show = true;
++      await refreshExtensionsAfterInstallFailure();
++      return false;
++    }
++
+     if (resData.status === "error") {
++      stopInstallProgressPolling();
+       toast(resData.message, "error");
+       await refreshExtensionsAfterInstallFailure();
+       return false;
+@@ -2119,12 +2547,140 @@
+     return true;
+   };
+ 
+-  const performInstallRequest = async ({ source, ignoreVersionCheck }) => {
++  const confirmRiskInstall = async () => {
++    riskDialog.show = false;
++    ignoreRiskFlag.value = true;
++    await newExtension();
++  };
++
++  const cancelRiskInstall = () => {
++    riskDialog.show = false;
++    riskDialog.risks = [];
++    ignoreRiskFlag.value = false;
++  };
++
++  const chooseCCGCC = async () => {
++    ccDialog.show = false;
++    ccChoice.value = "gcc";
++    await newExtension();
++  };
++
++  const chooseCCClang = async () => {
++    ccDialog.show = false;
++    ccChoice.value = "clang";
++    await newExtension();
++  };
++
++  const chooseCCZigCC = async () => {
++    ccDialog.show = false;
++    ccChoice.value = "zig_cc";
++    zigMirror.value = ccDialog.selectedMirror || "";
++    await newExtension();
++  };
++
++  const cancelCCInstall = async () => {
++    ccDialog.show = false;
++    ccChoice.value = "cancel";
++    await newExtension();
++  };
++
++  const chooseGoDownload = async () => {
++    goSdkDialog.show = false;
++    goChoice.value = "download";
++    goMirror.value = goSdkDialog.selectedMirror || "";
++    await newExtension();
++  };
++
++  const cancelGoDownload = async () => {
++    goSdkDialog.show = false;
++    goChoice.value = "cancel";
++    await newExtension();
++  };
++
++  const choosePythonDownload = async () => {
++    pythonRuntimeDialog.show = false;
++    pythonChoice.value = "download";
++    pythonMirror.value = pythonRuntimeDialog.selectedMirror || "";
++    await newExtension();
++  };
++
++  const cancelPythonDownload = async () => {
++    pythonRuntimeDialog.show = false;
++    pythonChoice.value = "cancel";
++    await newExtension();
++  };
++
++  const savePythonDepsInstallMode = async (mode) => {
++    const configKey = depsModeDialog.configKey || "python_deps_install_mode";
++    const res = await systemConfigApi.get();
++    const config = res.data?.data?.config || {};
++    config[configKey] = mode;
++    await systemConfigApi.update(config);
++  };
++
++  const chooseDepsMode = async (mode) => {
++    const choice = mode === "full" ? "full" : "lazy";
++    depsModeDialog.show = false;
++    depsChoice.value = choice;
++    try {
++      await savePythonDepsInstallMode(choice);
++    } catch (error) {
++      // 保存失败不阻塞本次安装：deps_choice 仍随请求下发
++      console.debug("Failed to save python_deps_install_mode:", error);
++    }
++    await newExtension();
++  };
++
++  const cancelDepsMode = () => {
++    depsModeDialog.show = false;
++    depsChoice.value = "";
++  };
++
++  const copyPkgCommand = async (cmd) => {
++    try {
++      await navigator.clipboard.writeText(cmd);
++      toast(tm("messages.pkgCommandCopied") || "已复制命令，请在终端运行", "success");
++    } catch {
++      toast(
++        tm("messages.pkgCommandCopyFailed") || "复制失败，请手动复制命令",
++        "error",
++      );
++    }
++  };
++
++  const performInstallRequest = async ({
++    source,
++    ignoreVersionCheck,
++    ignoreRisk,
++    native,
++    ccChoice,
++    zigMirror,
++    goChoice,
++    goMirror,
++    pythonChoice,
++    pythonMirror,
++    depsChoice,
++    preferredRuntime,
++    installId,
++  }) => {
+     const shouldIgnoreVersionCheck = ignoreVersionCheck === true;
++    const shouldIgnoreRisk = ignoreRisk === true;
++    const shouldUseNative = native === true;
+     if (source === "file") {
+       const formData = new FormData();
+       formData.append("file", upload_file.value);
+       formData.append("ignore_version_check", String(shouldIgnoreVersionCheck));
++      formData.append("ignore_risk", String(shouldIgnoreRisk));
++      formData.append("native", String(shouldUseNative));
++      formData.append("cc_choice", ccChoice || "");
++      formData.append("zig_mirror", zigMirror || "");
++      formData.append("go_choice", goChoice || "");
++      formData.append("go_mirror", goMirror || "");
++      formData.append("python_choice", pythonChoice || "");
++      formData.append("python_mirror", pythonMirror || "");
++      formData.append("deps_choice", depsChoice || "");
++      formData.append("preferred_runtime", preferredRuntime || "");
++      formData.append("install_id", installId || "");
+       return pluginApi.installUpload(formData);
+     }
+ 
+@@ -2135,6 +2691,17 @@
+         ? ""
+         : getRepositoryProxy(extension_url.value),
+       ignore_version_check: shouldIgnoreVersionCheck,
++      ignore_risk: shouldIgnoreRisk,
++      native: shouldUseNative,
++      cc_choice: ccChoice || "",
++      zig_mirror: zigMirror || "",
++      go_choice: goChoice || "",
++      go_mirror: goMirror || "",
++      python_choice: pythonChoice || "",
++      python_mirror: pythonMirror || "",
++      deps_choice: depsChoice || "",
++      preferred_runtime: preferredRuntime || "",
++      install_id: installId || "",
+       ...getMarketInstallSourcePayload(),
+     };
+ 
+@@ -2152,6 +2719,9 @@
+     } else {
+       extension_url.value = "";
+     }
++    // 安装终态：重置本轮运行方式选择与 Native 确认（下次安装重新弹）。
++    nativeInstallConfirmed.value = false;
++    runtimeChoice.value = "";
+ 
+     toast(resData.message, "success");
+     dialog.value = false;
+@@ -2168,8 +2738,64 @@
+     await checkAndPromptConflicts();
+   };
+ 
++  // requestInstall 是安装按钮入口：运行方式在拿到包并探测语言后由独立弹窗
++  //（plugin_runtime_prompt）选择，这里直接发起安装。
++  const requestInstall = async () => {
++    await newExtension();
++  };
++
++  // confirmRuntimeChoice 确认运行方式弹窗：记录选择；Go 选 Native 时先走
++  // 二次风险确认（保留现有安全流程），确认后再重发安装。
++  const confirmRuntimeChoice = async () => {
++    runtimeDialog.show = false;
++    runtimeChoice.value = runtimeDialog.selected;
++    if (
++      runtimeDialog.language === "go" &&
++      runtimeDialog.selected === "native" &&
++      !nativeInstallConfirmed.value
++    ) {
++      nativeDialog.message = tm("dialogs.native_runtime.message");
++      nativeDialog.show = true;
++      return;
++    }
++    await newExtension();
++  };
++
++  const cancelRuntimeChoice = () => {
++    runtimeDialog.show = false;
++    runtimeChoice.value = "";
++  };
++
++  const confirmNativeInstall = async () => {
++    nativeDialog.show = false;
++    nativeInstallConfirmed.value = true;
++    await newExtension();
++  };
++
++  const cancelNativeInstall = () => {
++    nativeDialog.show = false;
++    nativeInstallConfirmed.value = false;
++    runtimeChoice.value = "";
++  };
++
+   const newExtension = async (ignoreVersionCheck = false) => {
+     const shouldIgnoreVersionCheck = ignoreVersionCheck === true;
++    const shouldIgnoreRisk = ignoreRiskFlag.value;
++    ignoreRiskFlag.value = false;
++    const chosenCC = ccChoice.value;
++    ccChoice.value = "";
++    const chosenZigMirror = zigMirror.value;
++    zigMirror.value = "";
++    const chosenGo = goChoice.value;
++    goChoice.value = "";
++    const chosenGoMirror = goMirror.value;
++    goMirror.value = "";
++    const chosenPython = pythonChoice.value;
++    pythonChoice.value = "";
++    const chosenPythonMirror = pythonMirror.value;
++    pythonMirror.value = "";
++    const chosenDeps = depsChoice.value;
++    depsChoice.value = "";
+     if (extension_url.value === "" && upload_file.value === null) {
+       toast(tm("messages.fillUrlOrFile"), "error");
+       return;
+@@ -2222,18 +2848,33 @@
+         }
+       }
+ 
++      startInstallProgressPolling();
++
+       const res = await performInstallRequest({
+         source,
+         ignoreVersionCheck: shouldIgnoreVersionCheck,
++        ignoreRisk: shouldIgnoreRisk,
++        native: runtimeChoice.value === "native",
++        ccChoice: chosenCC,
++        zigMirror: chosenZigMirror,
++        goChoice: chosenGo,
++        goMirror: chosenGoMirror,
++        pythonChoice: chosenPython,
++        pythonMirror: chosenPythonMirror,
++        depsChoice: chosenDeps,
++        preferredRuntime: runtimeChoice.value,
++        installId,
+       });
+       loading_.value = false;
+ 
+       const canContinue = await handleInstallResponse(res.data);
+       if (!canContinue) return;
+ 
++      stopInstallProgressPolling();
+       await finalizeSuccessfulInstall(res.data, source);
+     } catch (err) {
+       loading_.value = false;
++      stopInstallProgressPolling();
+       const message = resolveErrorMessage(err, tm("messages.installFailed"));
+       toast(message, "error");
+       await refreshExtensionsAfterInstallFailure();
+@@ -2314,9 +2955,15 @@
+       return;
+     }
+ 
+-    const currentVersion =
+-      commonStore.astrbotVersion ||
+-      (await commonStore.fetchAstrBotVersion().catch(() => ""));
++    // 插件的 astrbot_version 约束对齐 Python 版本号（如 >=4.16,<5），必须用
++    // 宿主对齐的 Python 版本（pythonVersion，如 4.27.4）比对，而非 Go 发布
++    // 版本号（astrbotVersion，如 1.2.2）。
++    if (!commonStore.pythonVersion) {
++      await commonStore
++        .fetchAstrBotVersion()
++        .catch(() => "");
++    }
++    const currentVersion = commonStore.pythonVersion || "";
+     const result = checkAstrBotVersionSupport(
+       plugin.astrbot_version,
+       currentVersion,
+@@ -2423,9 +3070,14 @@
+   // 监听语言切换事件
+   window.addEventListener("astrbot-locale-changed", handleLocaleChange);
+ 
+-  // 清理事件监听器
++  // 清理事件监听器与定时器
+   onUnmounted(() => {
+     window.removeEventListener("astrbot-locale-changed", handleLocaleChange);
++    stopInstallProgressPolling();
++    if (searchDebounceTimer) {
++      clearTimeout(searchDebounceTimer);
++      searchDebounceTimer = null;
++    }
+   });
+ 
+   // 搜索防抖处理
+@@ -2562,6 +3214,7 @@
+     showSourceManagerDialog,
+     sourceName,
+     sourceUrl,
++    sourceType,
+     sourceResolving,
+     sourceResolveVisible,
+     sourceMarketMeta,
+@@ -2587,9 +3240,8 @@
+     randomPluginNames,
+     normalizeStr,
+     toPinyinText,
+-    getMarketPluginId,
+-    getMarketPluginKey,
+     toInitials,
++    getMarketPluginKey,
+     filteredExtensions,
+     filteredPlugins,
+     filteredMarketPlugins,
+@@ -2656,6 +3308,35 @@
+     showVersionSupportWarning,
+     continueInstallIgnoringVersionWarning,
+     cancelInstallOnVersionWarning,
++    riskDialog,
++    confirmRiskInstall,
++    cancelRiskInstall,
++    ccDialog,
++    chooseCCGCC,
++    chooseCCClang,
++    chooseCCZigCC,
++    cancelCCInstall,
++    goSdkDialog,
++    chooseGoDownload,
++    cancelGoDownload,
++    goMirror,
++    pythonRuntimeDialog,
++    choosePythonDownload,
++    cancelPythonDownload,
++    pythonMirror,
++    depsModeDialog,
++    chooseDepsMode,
++    cancelDepsMode,
++    copyPkgCommand,
++    nativeDialog,
++    requestInstall,
++    confirmNativeInstall,
++    cancelNativeInstall,
++    runtimeDialog,
++    confirmRuntimeChoice,
++    cancelRuntimeChoice,
++    nativeRebuildDialog,
++    installProgress,
+     newExtension,
+     normalizePlatformList,
+     getPlatformDisplayList,
