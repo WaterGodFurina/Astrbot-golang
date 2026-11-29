@@ -177,6 +177,30 @@ func TestWakingCheckUniqueSession(t *testing.T) {
 	}
 }
 
+// TestWakingCheckUniqueSessionOnlyMessage: request/notice events keep the real
+// group id as ConvID. Rewriting them to "{sender}_{group}" makes plugins treat
+// the composite as a group number and fail to send (qqadmin join/leave notices).
+func TestWakingCheckUniqueSessionOnlyMessage(t *testing.T) {
+	for _, typ := range []core.EventType{core.EventRequest, core.EventNotice} {
+		s := wakingStage(t, false, false)
+		s.uniqueSession = true
+		ev := &core.Event{
+			Type:       typ,
+			MessageStr: "req",
+			Source:     core.EventSource{Platform: "aiocqhttp", IsGroup: true, SenderID: "u123", ConvID: "g456"},
+		}
+		if _, err := s.Process(context.Background(), ev); err != nil {
+			t.Fatalf("Process: %v", err)
+		}
+		if ev.Source.ConvID != "g456" {
+			t.Errorf("type %d: non-message ConvID must stay real group id, got %q", typ, ev.Source.ConvID)
+		}
+		if isolated, _ := ev.GetExtra("_session_isolated").(bool); isolated {
+			t.Errorf("type %d: non-message event must not be marked isolated", typ)
+		}
+	}
+}
+
 // TestWakingCheckEmptyMention: a lone @mention of the bot triggers the LLM
 // greeting when empty_mention_waiting is enabled.
 func TestWakingCheckEmptyMention(t *testing.T) {

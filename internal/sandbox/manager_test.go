@@ -1,6 +1,7 @@
 package sandbox
 
 import (
+	"bytes"
 	"context"
 	"os"
 	"path/filepath"
@@ -51,6 +52,29 @@ func TestLocalBooterFileRoundTrip(t *testing.T) {
 	}
 }
 
+// TestLocalBooterBinaryRoundTrip: WriteFileBytes/ReadFileBytes must preserve
+// arbitrary bytes (zip header, 0x00, 0xff) without text conversion.
+func TestLocalBooterBinaryRoundTrip(t *testing.T) {
+	b := NewLocalBooter()
+	b.SetRoot(t.TempDir())
+	ctx := context.Background()
+	if err := b.Start(ctx); err != nil {
+		t.Fatalf("start: %v", err)
+	}
+	defer b.Stop()
+	want := []byte{'P', 'K', 0x03, 0x04, 0x00, 0xff, 0xfe, 'z', 'i', 'p'}
+	if err := b.WriteFileBytes(ctx, "report.zip", want); err != nil {
+		t.Fatalf("WriteFileBytes: %v", err)
+	}
+	got, err := b.ReadFileBytes(ctx, "report.zip")
+	if err != nil {
+		t.Fatalf("ReadFileBytes: %v", err)
+	}
+	if !bytes.Equal(got, want) {
+		t.Errorf("binary round-trip corrupted: got %v want %v", got, want)
+	}
+}
+
 // TestLocalBooterSymlinkEscapeRejected: a symlink inside the sandbox root that
 // points outside must not smuggle host file access (bug.md 3.3).
 func TestLocalBooterSymlinkEscapeRejected(t *testing.T) {
@@ -75,11 +99,14 @@ func TestLocalBooterSymlinkEscapeRejected(t *testing.T) {
 
 // fakeBooter is a scriptable Booter used to test the per-session Manager.
 type fakeBooter struct {
-	id      string
-	running bool
-	started bool
-	stopped bool
-	mu      sync.Mutex
+	id        string
+	running   bool
+	started   bool
+	stopped   bool
+	lastPath  string
+	lastBytes []byte
+	readBytes []byte
+	mu        sync.Mutex
 }
 
 func (f *fakeBooter) Type() BooterType { return BooterRemote }
@@ -97,8 +124,28 @@ func (f *fakeBooter) ListSkills(ctx context.Context) ([]skills.SandboxCacheEntry
 func (f *fakeBooter) Exec(ctx context.Context, cmd string, args []string, workdir string) (string, string, int, error) {
 	return "out", "", 0, nil
 }
-func (f *fakeBooter) ReadFile(ctx context.Context, path string) (string, error) { return "data", nil }
-func (f *fakeBooter) WriteFile(ctx context.Context, path, content string) error { return nil }
+func (f *fakeBooter) ReadFile(ctx context.Context, path string) (string, error) {
+	data, err := f.ReadFileBytes(ctx, path)
+	return string(data), err
+}
+func (f *fakeBooter) ReadFileBytes(ctx context.Context, path string) ([]byte, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.readBytes != nil {
+		return append([]byte(nil), f.readBytes...), nil
+	}
+	return []byte("data"), nil
+}
+func (f *fakeBooter) WriteFile(ctx context.Context, path, content string) error {
+	return f.WriteFileBytes(ctx, path, []byte(content))
+}
+func (f *fakeBooter) WriteFileBytes(ctx context.Context, path string, content []byte) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.lastPath = path
+	f.lastBytes = append([]byte(nil), content...)
+	return nil
+}
 func (f *fakeBooter) Start(ctx context.Context) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -177,5 +224,34 @@ func TestManagerPerSessionSandbox(t *testing.T) {
 	}
 	if len(booters) != 4 {
 		t.Fatalf("EnsureSession must rebuild dead booter in place, expected 4 instances, got %d", len(booters))
+	}
+}
+
+// TestManagerWriteFileBytesPreservesBinary: binary payloads (zip header, 0x00,
+// 0xff) must reach the booter byte-for-byte instead of being round-tripped
+// through a string/JSON text channel.
+func TestManagerWriteFileBytesPreservesBinary(t *testing.T) {
+	var booters []*fakeBooter
+	m := NewManager(nil)
+	m.SetBooterFactory(func() Booter {
+		f := &fakeBooter{id: "b"}
+		booters = append(booters, f)
+		return f
+	})
+	want := []byte{'P', 'K', 0x03, 0x04, 0x00, 0xff, 0xfe, 'z', 'i', 'p'}
+	if err := m.WriteFileBytes(context.Background(), "g:1", "report.zip", want); err != nil {
+		t.Fatalf("WriteFileBytes: %v", err)
+	}
+	if len(booters) != 1 {
+		t.Fatalf("expected 1 booter, got %d", len(booters))
+	}
+	booters[0].mu.Lock()
+	got, path := booters[0].lastBytes, booters[0].lastPath
+	booters[0].mu.Unlock()
+	if path != "report.zip" {
+		t.Errorf("path = %q, want report.zip", path)
+	}
+	if !bytes.Equal(got, want) {
+		t.Errorf("binary payload corrupted: got %v want %v", got, want)
 	}
 }

@@ -1,0 +1,151 @@
+--- a/src/composables/useMessages.ts
++++ b/src/composables/useMessages.ts
+@@ -2,6 +2,8 @@
+ import { useI18n } from "@/i18n/composables";
+ import { chatApi, fileApi } from "@/api/v1";
+ import { fetchWithAuth } from "@/api/http";
++import { getWSTicket } from "@/utils/wsTicket";
++import { readSseStream } from "@/utils/sse";
+ import type { Session } from "@/composables/useSessions";
+ 
+ export type TransportMode = "sse" | "websocket";
+@@ -983,7 +967,24 @@
+     selectedProvider: string,
+     selectedModel: string,
+   ) {
+-    const ws = getOrCreateChatWebSocket(sessionId);
++    let ws: WebSocket;
++    try {
++      ws = await getOrCreateChatWebSocket(sessionId);
++    } catch (error) {
++      // 换取 ws-ticket 失败（后端过旧/网络异常）：不把长效 token 放进 URL，
++      // 直接向用户展示连接失败。
++      console.error("WebSocket credential failed:", error);
++      ensureBotRecordVisible({
++        sessionId,
++        messageId,
++        transport: "websocket",
++        botRecord,
++        userRecord,
++        botVisible: messagesBySession[sessionId]?.includes(botRecord) ?? false,
++      });
++      appendPlain(botRecord, "\n\nWebSocket connection failed. Please upgrade the backend.");
++      return;
++    }
+ 
+     const connection: ActiveConnection = {
+       sessionId,
+@@ -1021,7 +1022,7 @@
+     );
+   }
+ 
+-  function getOrCreateChatWebSocket(sessionId: string) {
++  async function getOrCreateChatWebSocket(sessionId: string) {
+     const existing = chatWebSockets[sessionId];
+     if (
+       existing &&
+@@ -1031,50 +1032,71 @@
+       return existing;
+     }
+ 
+-    const token = localStorage.getItem("token") || "";
+-    const ws = new WebSocket(chatApi.unifiedWebSocketUrl(token));
+-    chatWebSockets[sessionId] = ws;
++    const pending = pendingChatWebSockets[sessionId];
++    if (pending) {
++      return pending;
++    }
+ 
+-    ws.onmessage = (event) => {
+-      handleWebSocketMessage(sessionId, event);
+-    };
+-    ws.onerror = () => {
+-      for (const connection of getWebSocketConnections(sessionId, ws)) {
+-        if (!connection.botRecord) continue;
+-        connection.errorShown = true;
+-        ensureBotRecordVisible(connection);
+-        appendPlain(connection.botRecord, "\n\nWebSocket connection failed.");
+-      }
+-    };
+-    ws.onclose = async () => {
+-      if (chatWebSockets[sessionId] === ws) {
+-        delete chatWebSockets[sessionId];
++    const create = (async () => {
++      const ticket = await getWSTicket();
++      if (!ticket) {
++        // 旧后端无 ws-ticket 端点：拒绝把长效 token 放进 URL，直接失败。
++        throw new Error(
++          "WebSocket credential unavailable (ws-ticket endpoint missing); please upgrade the backend.",
++        );
+       }
++      // nosemgrep: websocket
++      const ws = new WebSocket(chatApi.unifiedWebSocketUrl(ticket));
++      chatWebSockets[sessionId] = ws;
+ 
+-      const connections = getWebSocketConnections(sessionId, ws);
+-      for (const connection of connections) {
+-        if (
+-          !connection.completed &&
+-          !connection.errorShown &&
+-          !closingChatWebSockets.has(ws) &&
+-          connection.botRecord
+-        ) {
++      ws.onmessage = (event) => {
++        handleWebSocketMessage(sessionId, event);
++      };
++      ws.onerror = () => {
++        for (const connection of getWebSocketConnections(sessionId, ws)) {
++          if (!connection.botRecord) continue;
++          connection.errorShown = true;
+           ensureBotRecordVisible(connection);
+-          appendPlain(connection.botRecord, "\n\nWebSocket connection closed.");
++          appendPlain(connection.botRecord, "\n\nWebSocket connection failed.");
+         }
+-        delete activeConnections[connection.messageId];
+-      }
+-      if (connections.length) await options.onSessionsChanged?.();
+-    };
+-    return ws;
++      };
++      ws.onclose = async () => {
++        if (chatWebSockets[sessionId] === ws) {
++          delete chatWebSockets[sessionId];
++        }
++
++        const connections = getWebSocketConnections(sessionId, ws);
++        for (const connection of connections) {
++          if (
++            !connection.completed &&
++            !connection.errorShown &&
++            !closingChatWebSockets.has(ws) &&
++            connection.botRecord
++          ) {
++            ensureBotRecordVisible(connection);
++            appendPlain(connection.botRecord, "\n\nWebSocket connection closed.");
++          }
++          delete activeConnections[connection.messageId];
++        }
++        if (connections.length) await options.onSessionsChanged?.();
++      };
++      return ws;
++    })();
++
++    pendingChatWebSockets[sessionId] = create;
++    try {
++      return await create;
++    } finally {
++      delete pendingChatWebSockets[sessionId];
++    }
+   }
+ 
+-  function sendWebSocketPayload(
++  async function sendWebSocketPayload(
+     sessionId: string,
+     messageId: string,
+     payload: Record<string, unknown>,
+   ) {
+-    const ws = getOrCreateChatWebSocket(sessionId);
++    const ws = await getOrCreateChatWebSocket(sessionId);
+     const send = () => {
+       const connection = activeConnections[messageId];
+       if (

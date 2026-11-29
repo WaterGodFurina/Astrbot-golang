@@ -1,0 +1,66 @@
+--- a/src/stores/common.js
++++ b/src/stores/common.js
+@@ -1,11 +1,16 @@
+ import { defineStore } from "pinia";
+-import { pluginApi, statsApi } from "@/api/v1";
++import { pluginApi, statsApi, systemConfigApi } from "@/api/v1";
+ 
+ export const useCommonStore = defineStore("common", {
+   state: () => ({
+     startTime: -1,
+     astrbotVersion: "",
+     dashboardVersion: "",
++    pythonVersion: "",
++    goVersion: "",
++    // 设置里的 github_proxy（system-config 持久化值）：安装插件/切换版本的
++    // GitHub 加速弹窗默认选中项，用户在弹窗里的单次选择可临时覆盖。
++    githubProxyConfig: "",
+ 
+     pluginMarketData: [],
+     pluginMarketDataBySource: {},
+@@ -16,17 +21,42 @@
+       this.startTime = res.data.data.start_time;
+       return this.startTime;
+     },
+-    setAstrBotVersion(version, dashboardVersion = "") {
++    setAstrBotVersion(version, dashboardVersion = "", pythonVersion = "", goVersion = "") {
+       this.astrbotVersion = String(version || "").replace(/^v/i, "");
+       this.dashboardVersion = String(dashboardVersion || "");
++      this.pythonVersion = String(pythonVersion || "").replace(/^v/i, "");
++      this.goVersion = String(goVersion || "").replace(/^go/i, "");
++    },
++    // 拉取设置里的 github_proxy（缓存到 githubProxyConfig），供代理选择
++    // 弹窗作为默认选中项。失败静默（弹窗回退 localStorage/空）。
++    async fetchGithubProxyConfig(force = false) {
++      if (!force && this.githubProxyConfig) {
++        return this.githubProxyConfig;
++      }
++      try {
++        const res = await systemConfigApi.get();
++        const cfg = res.data?.data?.config || {};
++        this.githubProxyConfig = String(cfg.github_proxy || "").trim();
++      } catch {
++        // keep current value
++      }
++      return this.githubProxyConfig;
+     },
+     async fetchAstrBotVersion(force = false) {
+-      if (!force && this.astrbotVersion) {
++      // pythonVersion 为空说明尚未拉到 /stats/version（含 python_version 字
++      // 段），此时即使 astrbotVersion 有缓存也要强制拉取，否则 Python 插件
++      // 的 astrbot_version 校验永远拿不到 4.x 宿主版本。
++      if (!force && this.astrbotVersion && this.pythonVersion) {
+         return this.astrbotVersion;
+       }
+       const res = await statsApi.version();
+       const data = res.data?.data || {};
+-      this.setAstrBotVersion(data.version, data.dashboard_version);
++      this.setAstrBotVersion(
++        data.version,
++        data.dashboard_version,
++        data.python_version,
++        data.go_version,
++      );
+       return this.astrbotVersion;
+     },
+     getStartTime() {

@@ -1,0 +1,36 @@
+--- a/src/views/extension/MarketPluginsTab.vue
++++ b/src/views/extension/MarketPluginsTab.vue
+@@ -80,10 +80,10 @@
+   randomPluginNames,
+   marketCategoryFilter,
+   marketCategoryItems,
+-  getMarketPluginKey,
+   normalizeStr,
+   toPinyinText,
+   toInitials,
++  getMarketPluginKey,
+   pluginHeaders,
+   filteredExtensions,
+   filteredPlugins,
+@@ -152,7 +152,8 @@
+ 
+ const currentSourceName = computed(() => {
+   if (!selectedSource.value) {
+-    return tm("market.defaultSource");
++    const def = customSources.value.find((s) => !s.url);
++    return def?.name || tm("market.defaultSource");
+   }
+   const matched = customSources.value.find(
+     (s) => s.url === selectedSource.value,
+@@ -175,9 +176,9 @@
+   })),
+ );
+ 
+-// Navigate with the unique market plugin key instead of the metadata name —
+-// two market entries can share the same `name`.
+ const openMarketPluginDetail = (plugin) => {
++  // 用唯一市场键导航（market_plugin_id → repo → name），避免同名插件跳错
++  // 详情页（对齐上游 getMarketPluginKey 语义）。
+   const pluginKey = getMarketPluginKey(plugin);
+   if (!pluginKey) return;
+   router.push({

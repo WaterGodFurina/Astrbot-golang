@@ -7,7 +7,8 @@ package version
 // In CI it follows the GitHub release tag (see release.yml).
 var Version = "dev"
 
-// PythonVersion is the AstrBot (Python) version this Go port tracks. It
-// defaults to 4.28.2 and can be customized at build time via -ldflags or
-// through the workflow's python_version input.
-var PythonVersion = "4.28.2"
+// PythonVersion is the AstrBot (Python) version this Go port tracks. It must
+// match the official frontend pinned in dashboard-patches/UPSTREAM. It defaults
+// to 4.29.4 and can be overridden at build time via -ldflags or through the
+// workflow's python_version input.
+var PythonVersion = "4.29.4"

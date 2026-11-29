@@ -21,13 +21,16 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"mime/multipart"
 	"net/http"
 	"net/url"
 	"os"
+	pathpkg "path"
 	"path/filepath"
 	"strings"
 	"sync"
 	"time"
+	"unicode/utf8"
 
 	"github.com/WaterGodFurina/Astrbot-golang/internal/log"
 	"github.com/WaterGodFurina/Astrbot-golang/internal/skills"
@@ -318,28 +321,44 @@ func (b *ShipyardNeoBooter) Exec(ctx context.Context, cmd string, args []string,
 	}
 }
 
-// ReadFile reads a file from the sandbox workspace (paths relative to /workspace).
+// ReadFile reads a text file from the sandbox workspace (paths relative to /workspace).
 func (b *ShipyardNeoBooter) ReadFile(ctx context.Context, path string) (string, error) {
+	data, err := b.ReadFileBytes(ctx, path)
+	if err != nil {
+		return "", err
+	}
+	return string(data), nil
+}
+
+// ReadFileBytes downloads raw bytes from the sandbox via the binary download
+// endpoint (GET /filesystem/download). The JSON read endpoint returns the file
+// as a string field, which corrupts non-UTF-8 data (zip/images).
+func (b *ShipyardNeoBooter) ReadFileBytes(ctx context.Context, path string) ([]byte, error) {
 	b.mu.Lock()
 	running := b.running
 	id := b.sandboxID
 	ep := b.endpointURL
 	b.mu.Unlock()
 	if !running || id == "" {
-		return "", fmt.Errorf("shipyard neo sandbox not running")
+		return nil, fmt.Errorf("shipyard neo sandbox not running")
 	}
 	ep = strings.TrimSuffix(strings.TrimSpace(ep), "/")
-	resp, err := b.get(ctx, ep, "/v1/sandboxes/"+id+"/filesystem/files", map[string]string{"path": normalizeNeoPath(path)})
+	data, err := b.do(ctx, b.client, ep, http.MethodGet, "/v1/sandboxes/"+id+"/filesystem/download", nil, map[string]string{"path": normalizeNeoPath(path)}, "")
 	if err != nil {
 		b.markDeadIfNeeded(err)
-		return "", err
+		return nil, err
 	}
-	content, _ := resp["content"].(string)
-	return content, nil
+	return data, nil
 }
 
-// WriteFile writes a file into the sandbox workspace.
+// WriteFile writes text content into the sandbox workspace.
 func (b *ShipyardNeoBooter) WriteFile(ctx context.Context, path, content string) error {
+	// PUT /filesystem/files 把 content 当 JSON 字符串，非法 UTF-8 字节会被
+	// encoding/json 替换成 U+FFFD（zip/图片等二进制因此损坏）。检测到非文本
+	// 内容时改走 multipart 上传，避免调用方误用文本通道。
+	if !utf8.ValidString(content) {
+		return b.WriteFileBytes(ctx, path, []byte(content))
+	}
 	b.mu.Lock()
 	running := b.running
 	id := b.sandboxID
@@ -351,6 +370,47 @@ func (b *ShipyardNeoBooter) WriteFile(ctx context.Context, path, content string)
 	ep = strings.TrimSuffix(strings.TrimSpace(ep), "/")
 	body := map[string]interface{}{"path": normalizeNeoPath(path), "content": content}
 	_, err := b.put(ctx, ep, "/v1/sandboxes/"+id+"/filesystem/files", body)
+	if err != nil {
+		b.markDeadIfNeeded(err)
+	}
+	return err
+}
+
+// WriteFileBytes uploads arbitrary binary content into the sandbox workspace
+// via Bay's multipart endpoint (POST /filesystem/upload), which carries the
+// file as raw bytes instead of a JSON string. Used for zip/images and any file
+// that is not guaranteed to be valid UTF-8.
+func (b *ShipyardNeoBooter) WriteFileBytes(ctx context.Context, path string, content []byte) error {
+	b.mu.Lock()
+	running := b.running
+	id := b.sandboxID
+	ep := b.endpointURL
+	b.mu.Unlock()
+	if !running || id == "" {
+		return fmt.Errorf("shipyard neo sandbox not running")
+	}
+	ep = strings.TrimSuffix(strings.TrimSpace(ep), "/")
+	rel := normalizeNeoPath(path)
+
+	var buf bytes.Buffer
+	w := multipart.NewWriter(&buf)
+	if err := w.WriteField("path", rel); err != nil {
+		return err
+	}
+	fw, err := w.CreateFormFile("file", pathpkg.Base(rel))
+	if err != nil {
+		return err
+	}
+	if _, err := fw.Write(content); err != nil {
+		return err
+	}
+	if err := w.Close(); err != nil {
+		return err
+	}
+
+	// 大文件上传可能超过短请求客户端的 60s 总超时；用无总超时的 execClient，
+	// 由调用方 ctx（工具超时/会话超时）决定上限。
+	_, err = b.do(ctx, b.execClient, ep, http.MethodPost, "/v1/sandboxes/"+id+"/filesystem/upload", &buf, nil, w.FormDataContentType())
 	if err != nil {
 		b.markDeadIfNeeded(err)
 	}

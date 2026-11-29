@@ -1,6 +1,7 @@
 package sandbox
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -50,6 +51,9 @@ func newBayServer(t *testing.T) *httptest.Server {
 			}
 			w.Header().Set("Content-Type", "application/json")
 			_, _ = io.WriteString(w, `{"output":"py-out\n","success":true}`)
+		case r.Method == http.MethodGet && r.URL.Path == "/v1/sandboxes/sb-1/filesystem/download":
+			w.Header().Set("Content-Type", "application/octet-stream")
+			_, _ = io.WriteString(w, "file-content")
 		case r.Method == http.MethodGet && r.URL.Path == "/v1/sandboxes/sb-1/filesystem/files":
 			w.Header().Set("Content-Type", "application/json")
 			_, _ = io.WriteString(w, `{"content":"file-content"}`)
@@ -101,6 +105,74 @@ func TestShipyardNeoBooterStartExecFile(t *testing.T) {
 	}
 	if err := b.WriteFile(ctx, "out.txt", "data"); err != nil {
 		t.Errorf("write file: %v", err)
+	}
+}
+
+// TestShipyardNeoWriteFileBytesMultipart: binary uploads must go through the
+// multipart /filesystem/upload endpoint byte-for-byte, not the JSON write path.
+func TestShipyardNeoWriteFileBytesMultipart(t *testing.T) {
+	want := []byte{'P', 'K', 0x03, 0x04, 0x00, 0xff, 0xfe, 'z'}
+	var gotPath string
+	var gotBytes []byte
+	mux := http.NewServeMux()
+	mux.HandleFunc("/v1/sandboxes", func(w http.ResponseWriter, r *http.Request) {
+		_, _ = io.WriteString(w, `{"id":"sb-1","status":"starting"}`)
+	})
+	mux.HandleFunc("/v1/sandboxes/sb-1", func(w http.ResponseWriter, r *http.Request) {
+		_, _ = io.WriteString(w, `{"id":"sb-1","status":"ready"}`)
+	})
+	mux.HandleFunc("/v1/sandboxes/sb-1/filesystem/upload", func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("Authorization") != "Bearer test-token" {
+			http.Error(w, "unauthorized", http.StatusUnauthorized)
+			return
+		}
+		if err := r.ParseMultipartForm(1 << 20); err != nil {
+			t.Errorf("multipart parse: %v", err)
+			http.Error(w, "bad multipart", http.StatusBadRequest)
+			return
+		}
+		gotPath = r.FormValue("path")
+		f, _, err := r.FormFile("file")
+		if err != nil {
+			t.Errorf("form file: %v", err)
+			http.Error(w, "missing file", http.StatusBadRequest)
+			return
+		}
+		defer f.Close()
+		gotBytes, _ = io.ReadAll(f)
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = io.WriteString(w, `{"status":"ok","path":"report.zip","size":8}`)
+	})
+	mux.HandleFunc("/v1/sandboxes/sb-1/filesystem/download", func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Query().Get("path") != "report.zip" {
+			t.Errorf("download path = %q, want report.zip", r.URL.Query().Get("path"))
+		}
+		w.Header().Set("Content-Type", "application/octet-stream")
+		_, _ = w.Write(want)
+	})
+	srv := httptest.NewServer(mux)
+	defer srv.Close()
+
+	b := NewShipyardNeoBooter(srv.URL, "test-token", "", 0)
+	if err := b.Start(context.Background()); err != nil {
+		t.Fatalf("start: %v", err)
+	}
+	defer b.Stop()
+	if err := b.WriteFileBytes(context.Background(), SandboxWorkdir+"/report.zip", want); err != nil {
+		t.Fatalf("WriteFileBytes: %v", err)
+	}
+	if gotPath != "report.zip" {
+		t.Errorf("upload path = %q, want report.zip", gotPath)
+	}
+	if !bytes.Equal(gotBytes, want) {
+		t.Errorf("upload bytes corrupted: got %v want %v", gotBytes, want)
+	}
+	gotRead, err := b.ReadFileBytes(context.Background(), SandboxWorkdir+"/report.zip")
+	if err != nil {
+		t.Fatalf("ReadFileBytes: %v", err)
+	}
+	if !bytes.Equal(gotRead, want) {
+		t.Errorf("download bytes corrupted: got %v want %v", gotRead, want)
 	}
 }
 

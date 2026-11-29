@@ -232,7 +232,11 @@ func (s *WakingCheckStage) Process(ctx context.Context, event *core.Event) (*Sta
 	// （清除上一轮/调用方残留的标记），只有渠道真正应用了隔离才置 true。该标记
 	// 供 SHARED_GROUP_ADMIN 权限判断「隔离是否实际生效」。
 	event.SetExtra("_session_isolated", false)
-	if s.uniqueSession && event.Source.IsGroup {
+	// 只对消息事件做会话隔离：request/notice 事件没有“成员会话”，它们的
+	// ConvID 同时就是路由目标（真实群号）。若把 ConvID 改写成
+	// "{sender}_{group}"，插件侧会把拼接串当群号去发送（qqadmin 的入群/退群
+	// 通知因此报“缺少有效的数字 session_id”），所以这里跳过非消息事件。
+	if s.uniqueSession && event.Type == core.EventMessage && event.Source.IsGroup {
 		if sid := buildUniqueSessionID(event.Source.Platform, event.Source.SenderID, event.Source.ConvID); sid != "" {
 			event.Source.ConvID = sid
 			event.SetExtra("_session_isolated", true)

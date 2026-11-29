@@ -1,0 +1,16 @@
+--- a/src/components/extension/componentPanel/types.ts
++++ b/src/components/extension/componentPanel/types.ts
+@@ -19,11 +19,12 @@
+   aliases: string[];
+   permission: PermissionType;
+   enabled: boolean;
+-  plugin_activated: boolean;
+   is_group: boolean;
+   has_conflict: boolean;
+   reserved: boolean;
+   sub_commands: CommandItem[];
++  /** 插件是否已启用（禁用时该指令不生效，对齐 Python v4.28） */
++  plugin_activated?: boolean;
+ }
+ 
+ /** 指令类型 */

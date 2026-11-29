@@ -189,7 +189,7 @@ func (s *ProcessStage) stageFileIntoSandbox(ctx context.Context, sessionID, host
 		return ""
 	}
 	dst := sandboxWorkdir + "/" + filepath.Base(hostPath)
-	if err := s.sandboxMgr.WriteFile(ctx, sessionID, dst, string(data)); err != nil {
+	if err := s.sandboxMgr.WriteFileBytes(ctx, sessionID, dst, data); err != nil {
 		return ""
 	}
 	return dst
@@ -439,7 +439,7 @@ func sandboxUploadFile(ctx context.Context, mgr *sandbox.Manager, sessionID, loc
 	}
 	name := filepath.Base(localPath)
 	dst := sandboxWorkdir + "/" + name
-	if err := mgr.WriteFile(ctx, sessionID, dst, string(data)); err != nil {
+	if err := mgr.WriteFileBytes(ctx, sessionID, dst, data); err != nil {
 		return "Error uploading file: " + err.Error()
 	}
 	return "File uploaded successfully to " + dst + " (size: " + fmt.Sprintf("%d", len(data)) + " bytes). " +
@@ -454,7 +454,7 @@ func sandboxDownloadFile(ctx context.Context, mgr *sandbox.Manager, sessionID, r
 	if strings.TrimSpace(remotePath) == "" {
 		return "Error downloading file: `remote_path` must be a non-empty string."
 	}
-	content, err := mgr.ReadFile(ctx, sessionID, remotePath)
+	data, err := mgr.ReadFileBytes(ctx, sessionID, remotePath)
 	if err != nil {
 		return "Error downloading file: " + err.Error()
 	}
@@ -468,11 +468,11 @@ func sandboxDownloadFile(ctx context.Context, mgr *sandbox.Manager, sessionID, r
 	}
 	tmpName := tmp.Name()
 	_ = tmp.Close()
-	if err := os.WriteFile(tmpName, []byte(content), 0o600); err != nil {
+	if err := os.WriteFile(tmpName, data, 0o600); err != nil {
 		os.Remove(tmpName)
 		return "Error downloading file: " + err.Error()
 	}
-	return "File downloaded successfully to " + tmpName + " (size: " + fmt.Sprintf("%d", len(content)) + " bytes)."
+	return "File downloaded successfully to " + tmpName + " (size: " + fmt.Sprintf("%d", len(data)) + " bytes)."
 }
 
 // validHTTPURL reports whether raw is a parseable http(s) URL with a non-empty
