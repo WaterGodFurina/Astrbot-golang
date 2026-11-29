@@ -1,0 +1,1 @@
+import{B as e}from"./index-DXZ3-VsH.js";import{r}from"./_.contribution-CK1TPz8g.js";import"./editor.api-BKhcmYKQ.js";r({id:"powershell",extensions:[".ps1",".psm1",".psd1"],aliases:["PowerShell","powershell","ps","ps1"],loader:()=>e(()=>import("./powershell-Dd3NCNK9.js"),[])});
