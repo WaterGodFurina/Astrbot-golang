@@ -82,19 +82,6 @@
      { id: 'network', label: tm('sections.network.title'), icon: 'mdi mdi-lan-connect' },
      { id: 'security', label: tm('sections.security.title'), icon: 'mdi mdi-shield-lock-outline' },
      { id: 'maintenance', label: tm('sections.maintenance.title'), icon: 'mdi mdi-tools' },
-@@ -656,9 +701,9 @@
- };
- 
- const openFaqLink = () => {
--    openExternalLink(locale.value.startsWith('zh-')
--        ? 'https://docs.astrbot.app/faq.html'
--        : 'https://docs.astrbot.app/en/faq.html');
-+    openExternalLink(locale.value === 'en-US'
-+        ? 'https://docs.astrbot.app/en/faq.html'
-+        : 'https://docs.astrbot.app/faq.html');
- };
- 
- const resourceItems = computed(() => [
 @@ -688,7 +733,7 @@
          title: t('core.navigation.github'),
          subtitle: tm('resources.github.subtitle'),
@@ -151,15 +138,6 @@
      const selectedScopeSet = new Set(newApiKeyScopes.value);
      if (selectedScopeSet.has('config')) {
          for (const scope of configIncludedScopes) {
-@@ -1050,7 +1112,7 @@
-     apiKeyCreating.value = true;
-     try {
-         const payload = {
--            name: newApiKeyName.value,
-+            name,
-             scopes: selectedScopes
-         };
-         if (newApiKeyExpiresInDays.value !== 'permanent') {
 @@ -1062,6 +1124,10 @@
              return;
          }
@@ -182,60 +160,3 @@
  const resetThemeColors = () => {
      primaryColor.value = PurpleTheme.colors.primary;
      secondaryColor.value = PurpleTheme.colors.secondary;
-@@ -1128,12 +1198,12 @@
- 
- onMounted(async () => {
-     await Promise.all([loadApiKeys(), loadSystemConfig()]);
--    serverClockTimer.value = window.setInterval(() => {
--        serverClockTickMs.value = performance.now();
--    }, 1000);
-+    startServerClockTicker();
-     const hash = window.location.hash;
-     if (hash.includes('settings-appearance')) {
-         activeSettingsSection.value = 'appearance';
-+    } else if (hash.includes('settings-plugins')) {
-+        activeSettingsSection.value = 'plugins';
-     } else if (hash.includes('settings-network')) {
-         activeSettingsSection.value = 'network';
-     } else if (hash.includes('settings-security')) {
-@@ -1145,13 +1215,39 @@
-     } else if (hash.includes('settings-resources')) {
-         activeSettingsSection.value = 'resources';
-     }
-+    document.addEventListener('visibilitychange', handleVisibilityChange);
- });
- 
--onUnmounted(() => {
-+const startServerClockTicker = () => {
-+    if (serverClockTimer.value) return;
-+    serverClockTimer.value = window.setInterval(() => {
-+        serverClockTickMs.value = performance.now();
-+    }, 1000);
-+};
-+
-+const stopServerClockTicker = () => {
-     if (serverClockTimer.value) {
-         clearInterval(serverClockTimer.value);
-         serverClockTimer.value = null;
-     }
-+};
-+
-+// 页面不可见时暂停每秒 tick，避免无谓的响应式更新
-+const handleVisibilityChange = () => {
-+    if (document.hidden) {
-+        stopServerClockTicker();
-+        return;
-+    }
-+    if (serverClockAnchorMs.value !== null) {
-+        serverClockAnchorMs.value = performance.now();
-+        serverClockTickMs.value = serverClockAnchorMs.value;
-+    }
-+    startServerClockTicker();
-+};
-+
-+onUnmounted(() => {
-+    stopServerClockTicker();
-+    document.removeEventListener('visibilitychange', handleVisibilityChange);
-     if (systemConfigAutoSaveTimer.value) {
-         clearTimeout(systemConfigAutoSaveTimer.value);
-         systemConfigAutoSaveTimer.value = null;

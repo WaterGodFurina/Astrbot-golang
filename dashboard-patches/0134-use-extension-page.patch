@@ -1,30 +1,5 @@
 --- a/src/views/extension/useExtensionPage.js
 +++ b/src/views/extension/useExtensionPage.js
-@@ -1,4 +1,4 @@
--import { commandApi, pluginApi } from "@/api/v1";
-+import { commandApi, pluginApi, systemConfigApi } from "@/api/v1";
- import { pluginSidebarState } from "@/composables/usePluginSidebarItems";
- import { useI18n, useModuleI18n } from "@/i18n/composables";
- import { useCommonStore } from "@/stores/common";
-@@ -39,9 +39,15 @@
- 
-   const getSelectedGitHubProxy = () => {
-     if (typeof window === "undefined" || !window.localStorage) return "";
--    return localStorage.getItem("githubProxyRadioValue") === "1"
--      ? localStorage.getItem("selectedGitHubProxy") || ""
--      : "";
-+    // 用户在弹窗里显式选择"使用代理"→ 用弹窗选择；
-+    // 显式选"不使用"→ 空串；从未碰过弹窗 → 回退设置里的 github_proxy。
-+    if (localStorage.getItem("githubProxyRadioValue") === "1") {
-+      return localStorage.getItem("selectedGitHubProxy") || "";
-+    }
-+    if (localStorage.getItem("githubProxyRadioValue") === "0") {
-+      return "";
-+    }
-+    return commonStore.githubProxyConfig || "";
-   };
- 
-   // 检查指令冲突并提示
 @@ -170,6 +176,169 @@
      message: "",
    });
@@ -203,32 +178,6 @@
    const sourceResolving = ref(false);
    const sourceResolvedUrl = ref("");
    const sourceResolveVisible = ref(false);
-@@ -432,13 +602,11 @@
-     const allPlugins = pluginMarketData.value;
-     if (allPlugins.length === 0) return [];
- 
--    // Key by the unique market plugin key: metadata `name` is not unique and
--    // would collapse same-named plugins into one entry.
--    const pluginsByKey = new Map(
--      allPlugins.map((plugin) => [getMarketPluginKey(plugin), plugin]),
-+    const pluginsByName = new Map(
-+      allPlugins.map((plugin) => [plugin.name, plugin]),
-     );
-     const selected = randomPluginNames.value
--      .map((key) => pluginsByKey.get(key))
-+      .map((name) => pluginsByName.get(name))
-       .filter(Boolean);
- 
-     if (selected.length > 0) {
-@@ -464,7 +632,7 @@
-     const shuffled = shufflePlugins(pluginMarketData.value);
-     randomPluginNames.value = shuffled
-       .slice(0, Math.min(RANDOM_PLUGINS_COUNT, shuffled.length))
--      .map((plugin) => getMarketPluginKey(plugin));
-+      .map((plugin) => plugin.name);
-   };
- 
-   // 分页计算属性
 @@ -517,11 +685,15 @@
      }
      try {
@@ -245,15 +194,6 @@
        const failRes = await pluginApi.failed();
        failedPluginsDict.value = failRes.data.data || {};
  
-@@ -529,7 +701,7 @@
-         await checkUpdate();
-       }
-     } catch (err) {
--      toast(err, "error");
-+      toast(resolveErrorMessage(err, tm("messages.operationFailed")), "error");
-     } finally {
-       if (withLoading) {
-         loading_.value = false;
 @@ -614,6 +786,7 @@
          return;
        }
@@ -319,20 +259,6 @@
        return null;
      }
      if (extension.update_market_plugin) {
-@@ -781,12 +972,10 @@
-       extension.update_market_plugin = null;
- 
-       const source = extension.install_source;
--      // Implicit records (legacy plugins with no persisted install source)
--      // resolve to the default registry, so keep them in the update check
--      // instead of skipping them entirely.
-       if (
-         !extension.updates_enabled ||
-         !source ||
-+        source.implicit === true ||
-         source.install_method !== "market"
-       ) {
-         return;
 @@ -888,6 +1077,8 @@
    };
  
@@ -372,15 +298,6 @@
  
            // 更新完成后弹出更新日志
            viewChangelog({
-@@ -1015,7 +1214,7 @@
-         }
-       }, 1000);
-     } catch (err) {
--      toast(err, "error");
-+      toast(resolveErrorMessage(err, tm("messages.operationFailed")), "error");
-     }
-   };
- 
 @@ -1111,40 +1310,51 @@
    };
  
@@ -447,24 +364,6 @@
      }
    };
  
-@@ -1163,7 +1373,7 @@
-       extension_config.i18n = res.data.data.i18n || {};
-       extension_config.log_level = res.data.data.log_level ?? null;
-     } catch (err) {
--      toast(err, "error");
-+      toast(resolveErrorMessage(err, tm("messages.operationFailed")), "error");
-     }
-   };
- 
-@@ -1198,7 +1408,7 @@
-       if (curr_namespace.value === pluginName) {
-         extension_config.log_level = previous;
-       }
--      toast(err, "error");
-+      toast(resolveErrorMessage(err, tm("messages.operationFailed")), "error");
-     } finally {
-       pluginLogLevelSaving.value = false;
-     }
 @@ -1246,13 +1456,19 @@
    };
  
@@ -523,15 +422,6 @@
      const currentMarketPluginId = String(
        extension.install_source?.market_plugin_id || "",
      ).trim();
-@@ -1670,7 +1888,7 @@
-               registry_url: candidate.registry_url,
-               market_plugin_id: candidate.market_plugin_id,
-             };
--      const res = await pluginApi.bindSource(extension.name, payload);
-+      const res = await pluginApi.bindSource(extension.id ?? extension.name, payload);
-       if (res.data.status === "error") {
-         toast(res.data.message, "error");
-         return;
 @@ -1698,6 +1916,8 @@
      originalSourceUrl.value = source.url;
      sourceName.value = source.name;
@@ -559,28 +449,6 @@
 +
    const saveCustomSource = () => {
      const normalizedUrl = sourceUrl.value.trim();
- 
-@@ -1826,8 +2058,9 @@
-       );
-       if (index !== -1) {
-         customSources.value[index] = {
--          name: sourceName.value.trim(),
-+          name: withSourceTypeSuffix(sourceName.value.trim(), sourceType.value),
-           url: normalizedRegistryUrl,
-+          type: sourceType.value,
-         };
- 
-         if (
-@@ -1850,8 +2083,9 @@
-       }
- 
-       customSources.value.push({
--        name: sourceName.value.trim(),
-+        name: withSourceTypeSuffix(sourceName.value.trim(), sourceType.value),
-         url: normalizedRegistryUrl,
-+        type: sourceType.value,
-       });
-     }
  
 @@ -1866,6 +2100,7 @@
      // 重置表单
@@ -1081,41 +949,6 @@
        const message = resolveErrorMessage(err, tm("messages.installFailed"));
        toast(message, "error");
        await refreshExtensionsAfterInstallFailure();
-@@ -2314,9 +2955,15 @@
-       return;
-     }
- 
--    const currentVersion =
--      commonStore.astrbotVersion ||
--      (await commonStore.fetchAstrBotVersion().catch(() => ""));
-+    // 插件的 astrbot_version 约束对齐 Python 版本号（如 >=4.16,<5），必须用
-+    // 宿主对齐的 Python 版本（pythonVersion，如 4.27.4）比对，而非 Go 发布
-+    // 版本号（astrbotVersion，如 1.2.2）。
-+    if (!commonStore.pythonVersion) {
-+      await commonStore
-+        .fetchAstrBotVersion()
-+        .catch(() => "");
-+    }
-+    const currentVersion = commonStore.pythonVersion || "";
-     const result = checkAstrBotVersionSupport(
-       plugin.astrbot_version,
-       currentVersion,
-@@ -2423,9 +3070,14 @@
-   // 监听语言切换事件
-   window.addEventListener("astrbot-locale-changed", handleLocaleChange);
- 
--  // 清理事件监听器
-+  // 清理事件监听器与定时器
-   onUnmounted(() => {
-     window.removeEventListener("astrbot-locale-changed", handleLocaleChange);
-+    stopInstallProgressPolling();
-+    if (searchDebounceTimer) {
-+      clearTimeout(searchDebounceTimer);
-+      searchDebounceTimer = null;
-+    }
-   });
- 
-   // 搜索防抖处理
 @@ -2562,6 +3214,7 @@
      showSourceManagerDialog,
      sourceName,
@@ -1124,17 +957,6 @@
      sourceResolving,
      sourceResolveVisible,
      sourceMarketMeta,
-@@ -2587,9 +3240,8 @@
-     randomPluginNames,
-     normalizeStr,
-     toPinyinText,
--    getMarketPluginId,
--    getMarketPluginKey,
-     toInitials,
-+    getMarketPluginKey,
-     filteredExtensions,
-     filteredPlugins,
-     filteredMarketPlugins,
 @@ -2656,6 +3308,35 @@
      showVersionSupportWarning,
      continueInstallIgnoringVersionWarning,

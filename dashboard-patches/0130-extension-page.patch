@@ -8,19 +8,6 @@
    sourceResolving,
    sourceResolveVisible,
    sourceMarketMeta,
-@@ -99,11 +100,11 @@
-   normalizeStr,
-   toPinyinText,
-   toInitials,
-+  getMarketPluginKey,
-   pluginHeaders,
-   filteredExtensions,
-   filteredPlugins,
-   filteredMarketPlugins,
--  getMarketPluginKey,
-   sortedPlugins,
-   RANDOM_PLUGINS_COUNT,
-   randomPlugins,
 @@ -161,6 +162,33 @@
    showVersionSupportWarning,
    continueInstallIgnoringVersionWarning,
@@ -97,22 +84,6 @@
  const selectedPluginId = computed(() => {
    const pluginId = route.params.pluginId;
    return Array.isArray(pluginId) ? pluginId[0] : pluginId || "";
-@@ -218,12 +281,11 @@
-     ? pluginMarketData.value
-     : [];
-   const installedPlugin = selectedInstalledPlugin.value;
--  // Resolve by the unique market plugin key first; the `name` match is a
--  // fallback for legacy deep links, since multiple market entries can share
--  // the same metadata name.
-+  // 优先按唯一市场键解析（market_plugin_id → repo → name），name 匹配仅作
-+  // 旧版深链回退——多个市场条目可能共用同一个 name（对齐上游语义）。
-   const marketKeyMatch =
-     market.find((item) => getMarketPluginKey(item) === selectedPluginId.value) ||
--      null;
-+    null;
-   const marketNameMatch =
-     market.find((item) => item.name === selectedPluginId.value) || null;
-   const marketMatch = marketKeyMatch || marketNameMatch;
 @@ -378,8 +440,8 @@
          ></div>
          <v-btn
@@ -636,98 +607,6 @@
        </div>
  
        <div class="v-card-actions">
-@@ -964,7 +1512,7 @@
-           variant="text"
-           :loading="loading_ || installUrlValidation.validating"
-           :disabled="loading_ || installUrlValidation.validating"
--          @click="newExtension()"
-+          @click="requestInstall()"
-           >{{ tm("buttons.install") }}</v-btn
-         >
-       </div>
-@@ -993,57 +1541,45 @@
- 
-         <v-list density="compact" nav class="pa-0">
-           <v-list-item
--            rounded="md"
--            color="primary"
--            :active="selectedSource === null"
--            @click="selectPluginSource(null)"
--          >
--            <template v-slot:prepend>
--              <v-icon
--                icon="mdi-shield-check"
--                size="small"
--                class="mr-2"
--              ></v-icon>
--            </template>
--            <v-list-item-title>{{
--              tm("market.defaultSource")
--            }}</v-list-item-title>
--          </v-list-item>
--
--          <v-list-item
-             v-for="source in customSources"
--            :key="source.url"
-+            :key="source.url || 'default'"
-             rounded="md"
-             color="primary"
--            :active="selectedSource === source.url"
--            @click="selectPluginSource(source.url)"
-+            :active="
-+              source.url
-+                ? selectedSource === source.url
-+                : selectedSource === null || selectedSource === ''
-+            "
-+            @click="selectPluginSource(source.url || null)"
-           >
-             <template v-slot:prepend>
-               <v-icon
--                icon="mdi-link-variant"
-+                :icon="source.builtin ? 'mdi-shield-check' : 'mdi-link-variant'"
-                 size="small"
-                 class="mr-2"
-               ></v-icon>
-             </template>
-             <v-list-item-title>{{ source.name }}</v-list-item-title>
-             <v-list-item-subtitle class="text-caption">{{
--              source.url
-+              source.url || tm("market.defaultSourceHint")
-             }}</v-list-item-subtitle>
-             <template v-slot:append>
--              <v-btn
--                icon="mdi-pencil-outline"
--                size="small"
--                variant="text"
--                color="medium-emphasis"
--                @click.stop="editCustomSource(source)"
--              ></v-btn>
--              <v-btn
--                icon="mdi-trash-can-outline"
--                size="small"
--                variant="text"
--                color="error"
--                @click.stop="removeCustomSource(source)"
--              ></v-btn>
-+              <template v-if="!source.builtin">
-+                <v-btn
-+                  icon="mdi-pencil-outline"
-+                  size="small"
-+                  variant="text"
-+                  color="medium-emphasis"
-+                  @click.stop="editCustomSource(source)"
-+                ></v-btn>
-+                <v-btn
-+                  icon="mdi-trash-can-outline"
-+                  size="small"
-+                  variant="text"
-+                  color="error"
-+                  @click.stop="removeCustomSource(source)"
-+                ></v-btn>
-+              </template>
-             </template>
-           </v-list-item>
-         </v-list>
 @@ -1081,6 +1617,19 @@
              {{ tm("messages.enterJsonUrl") }}
            </div>
