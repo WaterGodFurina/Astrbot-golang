@@ -8,7 +8,7 @@ on:
         required: false
         default: ''
       python_version:
-        description: 'AstrBot（Python）源版本号（跟随的 Python 版本，留空 = 4.27.3）'
+        description: 'AstrBot（Python）源版本号（留空 = 读取 dashboard-patches/UPSTREAM 的 ref，保持前后端版本一致）'
         required: false
         default: ''
   push:
@@ -140,9 +140,15 @@ jobs:
           else
             VER="$(git describe --tags --abbrev=0 2>/dev/null || echo 'dev')"
           fi
+          # 与 dashboard-patches/UPSTREAM 保持同一官方版本（前端/后端/插件兼容检查一致）。
+          PY="${PYTHON_VERSION:-}"
+          if [[ -z "$PY" && -f dashboard-patches/UPSTREAM ]]; then
+            PY=$(sed -n 's/^ref=v//p' dashboard-patches/UPSTREAM | head -n1)
+          fi
+          PY="${PY:-4.29.4}"
           echo "version_tag=${VER}" >> "$GITHUB_OUTPUT"
-          echo "python_version=${PYTHON_VERSION:-4.27.3}" >> "$GITHUB_OUTPUT"
-          echo "构建版本: ${VER} / Python ${PYTHON_VERSION:-4.27.3}"
+          echo "python_version=${PY}" >> "$GITHUB_OUTPUT"
+          echo "构建版本: ${VER} / Python ${PY}"
         env:
           PYTHON_VERSION: ${{ inputs.python_version }}
 
@@ -494,23 +500,20 @@ jobs:
         uses: actions/cache@v4
         with:
           path: ~/.local/share/pnpm/store/v3
-          key: ${{ runner.os }}-pnpm-${{ hashFiles('dashboard/pnpm-lock.yaml') }}
+          # 上游 lockfile 在构建时下载，无法用 hashFiles 精确命中；用固定 key + restore。
+          key: ${{ runner.os }}-pnpm-store-v1
           restore-keys: |
-            ${{ runner.os }}-pnpm-
+            ${{ runner.os }}-pnpm-store-
 
-      - name: 安装依赖
-        run: pnpm install --frozen-lockfile
-        working-directory: dashboard
-
-      - name: 前端构建（含 t2i shiki runtime）
-        run: pnpm build && pnpm build:t2i-shiki-runtime
-        working-directory: dashboard
+      - name: 前端构建（官方 AstrBot + dashboard-patches）
+        # 不再从 dashboard/ 编译：下载官方 UPSTREAM + 套补丁 + Go i18n，再 pnpm build，
+        # 并同步到 internal/dashboard/web/dist（与 release 走同一条构建链）。
+        run: sh scripts/dashboard/build.sh
 
       - name: 校验构建产物
         run: |
-          ls -la dist/ | head
-          ls -la scripts/t2i/shiki_runtime.iife.js 2>/dev/null || find . -name "shiki_runtime.iife.js" | head
-        working-directory: dashboard
+          ls -la internal/dashboard/web/dist | head
+          test -f internal/dashboard/web/dist/index.html
 
       - name: 同步 dist 到内嵌目录并推送（[skip ci] 防递归触发）
         # 前端构建产物嵌入 internal/dashboard/web/dist（//go:embed），由本 job
@@ -518,9 +521,7 @@ jobs:
         # 本 job 并检出推送后的 SHA，保证二进制嵌入最新前端。
         id: push_dist
         run: |
-          rm -rf internal/dashboard/web/dist
-          mkdir -p internal/dashboard/web/dist
-          cp -r dashboard/dist/. internal/dashboard/web/dist/
+          # scripts/dashboard/build.sh 已把官方+补丁构建的 dist 同步到这里。
           if ! git diff --quiet internal/dashboard/web/dist; then
             git config user.name "github-actions[bot]"
             git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
