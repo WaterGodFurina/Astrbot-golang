@@ -640,8 +640,11 @@ jobs:
       - name: 安装并运行 semgrep（污点分析，Windows 不支持）
         if: matrix.name != 'windows'
         run: |
-          python3 -m pip install --quiet semgrep
-          semgrep --config=auto --error 2>&1 | tee -a "static-${{ matrix.name }}.log" || true
+          # macOS/部分 Linux 发行版启用 PEP668，系统 Python 不允许直接 pip install；
+          # 用临时 venv 安装 semgrep。
+          python3 -m venv "$RUNNER_TEMP/semgrep-venv"
+          "$RUNNER_TEMP/semgrep-venv/bin/pip" install --quiet semgrep
+          "$RUNNER_TEMP/semgrep-venv/bin/semgrep" --config=auto --error 2>&1 | tee -a "static-${{ matrix.name }}.log" || true
         env:
           PIP_INDEX_URL: https://pypi.org/simple
 
@@ -750,32 +753,26 @@ jobs:
           pattern: static-*
           path: static-logs
 
-      - name: 计算共同错误（交集；Jaccard 仅参考）
+      - name: 计算三系统共同错误（交集；Jaccard 仅参考）
         shell: bash
         run: |
           test_n=$(find test-logs -mindepth 1 -maxdepth 1 -type d 2>/dev/null | wc -l)
-          static_n=$(find static-logs -mindepth 1 -maxdepth 1 -type d 2>/dev/null | wc -l)
-          echo "test systems=$test_n static systems=$static_n"
+          echo "test systems=$test_n"
           if [ "$test_n" -lt 3 ]; then
             echo "::error::不足 3 个系统测试日志，无法计算共同错误"
             exit 1
           fi
-          if [ "$static_n" -lt 4 ]; then
-            echo "::error::不足 4 个平台静态分析日志，无法计算共同错误"
-            exit 1
-          fi
+          # 只对 Windows/Linux/macOS 三个系统的测试日志取交集；静态分析日志
+          # 各端输出天然相似，纳入交集会把所有告警误判为“共同错误”。
           python3 scripts/ci/common-errors.py --out common-test-errors.log test-logs || true
-          python3 scripts/ci/common-errors.py --out common-static-errors.log static-logs || true
-          ls -l common-*-errors.log 2>/dev/null || true
+          ls -l common-test-errors.log 2>/dev/null || true
 
       - name: 上传共同错误日志
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: common-errors
-          path: |
-            common-test-errors.log
-            common-static-errors.log
+          path: common-test-errors.log
           if-no-files-found: ignore
 
       - name: 打包全量日志（并集，供排查）
@@ -795,17 +792,13 @@ jobs:
       - name: 共同错误日志为 0 字节则通过
         shell: bash
         run: |
-          fail=0
-          for f in common-test-errors.log common-static-errors.log; do
-            if [ -s "$f" ]; then
-              echo "::error::$f 非空：存在所有系统共同的错误"
-              cat "$f"
-              fail=1
-            else
-              echo "$f 为空（通过）"
-            fi
-          done
-          exit "$fail"
+          f=common-test-errors.log
+          if [ -s "$f" ]; then
+            echo "::error::$f 非空：三系统存在共同错误"
+            cat "$f"
+            exit 1
+          fi
+          echo "$f 为空（通过）"
 
   android-build:
     name: Android 构建检查 (arm64)

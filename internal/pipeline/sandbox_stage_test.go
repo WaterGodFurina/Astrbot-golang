@@ -28,14 +28,24 @@ func (f *stageFakeBooter) Exec(context.Context, string, []string, string) (strin
 	return "", "", 0, nil
 }
 func (f *stageFakeBooter) ReadFile(context.Context, string) (string, error) { return "", nil }
-func (f *stageFakeBooter) WriteFile(_ context.Context, path, content string) error {
+func (f *stageFakeBooter) WriteFile(ctx context.Context, path, content string) error {
+	return f.WriteFileBytes(ctx, path, []byte(content))
+}
+
+func (f *stageFakeBooter) WriteFileBytes(_ context.Context, path string, content []byte) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if f.fail {
 		return os.ErrPermission
 	}
-	f.files[path] = content
+	f.files[path] = string(content)
 	return nil
+}
+
+func (f *stageFakeBooter) ReadFileBytes(_ context.Context, path string) ([]byte, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return []byte(f.files[path]), nil
 }
 
 func TestStageFileIntoSandbox(t *testing.T) {

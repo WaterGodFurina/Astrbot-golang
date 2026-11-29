@@ -61,6 +61,8 @@
   "LoadInstalled: %v": "LoadInstalled: %v",
   "LoadInstalled: manifest 损坏（%v），已备份至 %s.corrupt 并重置": "LoadInstalled: corrupted manifest (%v), backed up to %s.corrupt and reset",
   "MCP 工具 %s 调用失败 (%v)，正在重连并重试…": "MCP tool %s call failed (%v), reconnecting and retrying...",
+  "插件 %s 启动失败，%v 后重试 (%d/%d): %v": "Plugin %s failed to start, retrying in %v (%d/%d): %v",
+  "共享 Python Runtime 启动失败，%v 后重试 (%d/%d): %v": "Shared Python Runtime failed to start, retrying in %v (%d/%d): %v",
   "MCP 服务器 %q 连接失败: %v": "MCP server %q connect failed: %v",
   "MCP 服务器 %q 重连失败: %v": "MCP server %q reconnect failed: %v",
   "Mattermost websocket 断开: %v. %.1fs 后重连.": "Mattermost websocket disconnected: %v. Reconnecting in %.1fs.",
