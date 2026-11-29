@@ -91,7 +91,7 @@
    },
    listSessions(params?: ChatSessionListParams) {
      return typed<any>(
-@@ -1317,6 +1339,43 @@
+@@ -1317,6 +1339,41 @@
        }),
      );
    },
@@ -102,15 +102,13 @@
 +    idleWakeMode?: string,
 +  ) {
 +    return typed<OpenConfig>(
-+      openApiV1.setPluginIdleSleepById({
-+        body: {
-+          plugin_id: pluginId,
-+          allow_sleep: allowSleep,
-+          ...(idleUnloadMinutes !== undefined
-+            ? { idle_unload_minutes: idleUnloadMinutes }
-+            : {}),
-+          ...(idleWakeMode ? { idle_wake_mode: idleWakeMode } : {}),
-+        } as any,
++      apiV1Client.post('/plugins/idle-unload', {
++        plugin_id: pluginId,
++        allow_sleep: allowSleep,
++        ...(idleUnloadMinutes !== undefined
++          ? { idle_unload_minutes: idleUnloadMinutes }
++          : {}),
++        ...(idleWakeMode ? { idle_wake_mode: idleWakeMode } : {}),
 +      }),
 +    );
 +  },
@@ -135,7 +133,7 @@
    update(pluginId: string, body?: OpenConfig) {
      return typed<OpenConfig>(
        openApiV1.updatePlugins({
-@@ -1422,6 +1481,21 @@
+@@ -1422,6 +1479,21 @@
      }
      return { data } as AxiosResponse<ApiEnvelope<OpenConfig>>;
    },
@@ -157,7 +155,7 @@
    installGithub(body: OpenConfig) {
      return typed<OpenConfig>(
        openApiV1.installPluginFromGithub({ body: body as any }),
-@@ -1764,9 +1838,27 @@
+@@ -1764,9 +1836,27 @@
  };
  
  export const conversationApi = {

@@ -41,7 +41,7 @@
        if (onboardingCompleted) {
          router.push('/dashboard/default');
        } else {
-@@ -125,12 +132,14 @@
+@@ -125,13 +132,15 @@
        username: string,
        password: string,
        confirmPassword: string,
@@ -52,10 +52,12 @@
            username,
            password,
            confirm_password: confirmPassword,
+-        });
 +          old_password: initialPassword || undefined,
-         });
++        } as any);
  
          if (res.data.status === 'error') {
+           return Promise.reject(res.data.message);
 @@ -177,7 +186,7 @@
        useProviderModelSelection().setSelection('');
        try {
