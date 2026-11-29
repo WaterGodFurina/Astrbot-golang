@@ -167,7 +167,7 @@ jobs:
       - name: 设置 Node（pnpm 由 corepack 提供）
         uses: actions/setup-node@v4
         with:
-          node-version: '22'
+          node-version: '24'
 
       - name: 构建前端（官方 dashboard + dashboard-patches）
         run: sh scripts/dashboard/build.sh

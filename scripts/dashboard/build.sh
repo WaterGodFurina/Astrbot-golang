@@ -112,7 +112,11 @@ fi
 
 cd "$work/dashboard"
 corepack enable >/dev/null 2>&1 || true
-COREPACK_ENABLE_DOWNLOAD_PROMPT=0 corepack prepare pnpm@9 --activate >/dev/null 2>&1 || true
+# Upstream uses pnpm-workspace.yaml (overrides/allowBuilds, no packages field);
+# pnpm 9 rejects that, so use the same major the upstream project uses.
+# Override with PNPM_VERSION if needed.
+COREPACK_ENABLE_DOWNLOAD_PROMPT=0 corepack prepare "pnpm@${PNPM_VERSION:-11}" --activate >/dev/null 2>&1 || true
+COREPACK_ENABLE_DOWNLOAD_PROMPT=0 pnpm --version || true
 # Patches may change package.json scripts/overrides, so allow lockfile drift.
 COREPACK_ENABLE_DOWNLOAD_PROMPT=0 pnpm install --no-frozen-lockfile
 COREPACK_ENABLE_DOWNLOAD_PROMPT=0 pnpm build
