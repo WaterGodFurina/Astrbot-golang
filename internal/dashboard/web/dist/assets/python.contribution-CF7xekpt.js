@@ -1,0 +1,2 @@
+const __vite__mapDeps=(i,m=__vite__mapDeps,d=(m.f||(m.f=["assets/python-DLsn_JsB.js","assets/editor.api-Y5scEp56.js","assets/index-Bt11Jj7o.js","assets/index-BUx1Z1bs.css","assets/editor-DyX1CsEw.css"])))=>i.map(i=>d[i]);
+import{B as r}from"./index-Bt11Jj7o.js";import{r as i}from"./_.contribution-LX2Bp8gn.js";import"./editor.api-Y5scEp56.js";i({id:"python",extensions:[".py",".rpy",".pyw",".cpy",".gyp",".gypi"],aliases:["Python","py"],firstLine:"^#!/.*\\bpython[0-9.-]*\\b",loader:()=>r(()=>import("./python-DLsn_JsB.js"),__vite__mapDeps([0,1,2,3,4]))});
